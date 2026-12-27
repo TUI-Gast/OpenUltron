@@ -417,8 +417,9 @@ export function CommandPalette() {
           ) : tab === 'catalogue' ? (
             <>
               {(filtered as typeof CATALOGUE_MODELS).map((model) => {
-                const isPulling = pulling === model.id;
-                const justInstalled = pullSuccess === model.id;
+                const modelKey = `${OLLAMA_MODEL_PREFIX}${model.id}`;
+                const isPulling = pulling === modelKey;
+                const justInstalled = pullSuccess === modelKey;
                 return (
                   <div key={model.id} className="flex items-center gap-3 w-full px-4 py-2.5">
                     <Download size={16} style={{ color: 'var(--color-text-tertiary)' }} />
@@ -427,7 +428,7 @@ export function CommandPalette() {
                       <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>{model.desc} &middot; {model.size}</div>
                     </div>
                     <button
-                      onClick={() => handlePull(`${OLLAMA_MODEL_PREFIX}${model.id}`)}
+                      onClick={() => handlePull(modelKey)}
                       disabled={isPulling || !!pulling}
                       className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer"
                       style={{
@@ -444,7 +445,7 @@ export function CommandPalette() {
                 );
               })}
               <div className="px-4 py-3 mt-1" style={{ borderTop: '1px solid var(--color-border)' }}>
-                <div className="text-[11px] mb-2" style={{ color: 'var(--color-text-tertiary)' }}>Or enter any Ollama model name:</div>
+                <div className="text-[11px] mb-2" style={{ color: 'var(--color-text-tertiary)' }}>Or enter any Ollama model name. For web access, Ollama must allow this site's origin in OLLAMA_ORIGINS:</div>
                 <div className="flex gap-2">
                   <input
                     type="text" value={customModel}
