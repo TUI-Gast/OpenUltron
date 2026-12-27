@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
@@ -109,10 +109,66 @@ function CopyMessageButton({ content }: { content: string }) {
   );
 }
 
+function useAnimatedReply(content: string, isLive: boolean): string {
+  const [visible, setVisible] = useState(() => isLive ? '' : content);
+  const visibleRef = useRef(visible);
+  const targetRef = useRef(content);
+  const frameRef = useRef<number | null>(null);
+  const wasLiveRef = useRef(isLive);
+
+  useEffect(() => {
+    targetRef.current = content;
+    if (isLive) wasLiveRef.current = true;
+
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion || (!isLive && !wasLiveRef.current)) {
+      visibleRef.current = content;
+      setVisible(content);
+      return;
+    }
+
+    if (visibleRef.current.length > content.length) {
+      visibleRef.current = '';
+      setVisible('');
+    }
+
+    if (frameRef.current !== null) return;
+    const animate = () => {
+      const remaining = targetRef.current.length - visibleRef.current.length;
+      if (remaining > 0) {
+        // Reveal a small batch each frame: smooth, fast, and not word-by-word.
+        const step = Math.max(1, Math.min(24, Math.ceil(remaining * 0.35)));
+        visibleRef.current = targetRef.current.slice(0, visibleRef.current.length + step);
+        setVisible(visibleRef.current);
+      }
+      if (visibleRef.current.length < targetRef.current.length) {
+        frameRef.current = requestAnimationFrame(animate);
+      } else {
+        frameRef.current = null;
+      }
+    };
+    frameRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    };
+  }, [content, isLive]);
+
+  useEffect(() => () => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+  }, []);
+
+  return visible;
+}
+
 export function MessageBubble({ message, isLive = false }: Props) {
   const isUser = message.role === 'user';
 
   const cleanContent = useMemo(() => stripThinkTags(message.content), [message.content]);
+  const animatedContent = useAnimatedReply(cleanContent, isLive);
 
   // Build a ref→source lookup once per render. Memoized so the rehype plugin
   // identity stays stable until the source list actually changes.
@@ -184,8 +240,9 @@ export function MessageBubble({ message, isLive = false }: Props) {
               pre: CodeBlockPre,
             }}
           >
-            {cleanContent}
+            {animatedContent}
           </ReactMarkdown>
+          {isLive && <span className="hud-caret" aria-hidden="true" />}
         </div>
       )}
 
