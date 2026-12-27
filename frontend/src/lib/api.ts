@@ -2,6 +2,17 @@ import type { ModelInfo, SavingsData, ServerInfo } from '../types';
 import { serializeToolCallArguments } from './tool-call';
 import { timeZoneHeaders } from './timezone';
 import { getPhonePairKey } from './vault';
+import {
+  BROWSER_MODEL_PREFIX,
+  OLLAMA_MODEL_PREFIX,
+  deleteOllamaModel,
+  downloadBrowserModel,
+  downloadOllamaModel,
+  forgetBrowserModelRegistration,
+  isLocalModelId,
+  listBrowserModels,
+  listOllamaModels,
+} from './local-models';
 
 // ---------------------------------------------------------------------------
 // Supabase config
@@ -200,7 +211,13 @@ export async function fetchModels(): Promise<ModelInfo[]> {
   const res = await apiFetch(`/v1/models`);
   if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
   const data = await res.json();
-  return data.data || [];
+  const remoteModels: ModelInfo[] = data.data || [];
+  // Local providers are discovered independently. A missing Ollama service
+  // must never prevent Gemini/cloud models from loading.
+  const [ollamaModels] = await Promise.all([
+    listOllamaModels().catch(() => [] as ModelInfo[]),
+  ]);
+  return [...remoteModels, ...ollamaModels, ...listBrowserModels()];
 }
 
 export async function fetchRecommendedModel(): Promise<{ model: string; reason: string }> {
@@ -210,6 +227,14 @@ export async function fetchRecommendedModel(): Promise<{ model: string; reason: 
 }
 
 export async function pullModel(modelName: string): Promise<void> {
+  if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
+    await downloadOllamaModel(modelName.slice(OLLAMA_MODEL_PREFIX.length));
+    return;
+  }
+  if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
+    await downloadBrowserModel(modelName.slice(BROWSER_MODEL_PREFIX.length));
+    return;
+  }
   // In Tauri, go through the Rust backend directly (avoids CORS / timeout
   // issues with long model downloads via fetch).
   if (isTauri()) {
@@ -233,6 +258,14 @@ export async function pullModel(modelName: string): Promise<void> {
 }
 
 export async function deleteModel(modelName: string): Promise<void> {
+  if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
+    await deleteOllamaModel(modelName.slice(OLLAMA_MODEL_PREFIX.length));
+    return;
+  }
+  if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
+    forgetBrowserModelRegistration(modelName.slice(BROWSER_MODEL_PREFIX.length));
+    return;
+  }
   if (isTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -254,6 +287,22 @@ export async function deleteModel(modelName: string): Promise<void> {
 const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/'];
 
 export async function preloadModel(modelName: string, owner?: string): Promise<void> {
+  // Browser models are loaded by their provider when selected.
+  if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
+    await downloadBrowserModel(modelName.slice(BROWSER_MODEL_PREFIX.length));
+    return;
+  }
+  // Ollama models are loaded by the configured local Ollama instance.
+  if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
+    const response = await fetch(`${(await import('./local-models')).getOllamaUrl()}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelName.slice(OLLAMA_MODEL_PREFIX.length), prompt: '', keep_alive: '5m' }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) throw new Error(`Ollama model load failed: ${response.status}`);
+    return;
+  }
   // Cloud models don't need Ollama preloading
   if (owner === 'litellm' || _CLOUD_PREFIXES.some(p => modelName.startsWith(p))) {
     return;
