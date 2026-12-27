@@ -129,7 +129,7 @@ export function CommandPalette() {
         : models)
     : tab === 'catalogue'
     ? CATALOGUE_MODELS.filter((m) =>
-        !installedIds.has(m.id) &&
+        !installedIds.has(`${OLLAMA_MODEL_PREFIX}${m.id}`) &&
         (!query || m.id.toLowerCase().includes(query.toLowerCase()) || m.desc.toLowerCase().includes(query.toLowerCase()))
       )
     : []; // cloud tab doesn't use filtered
@@ -423,11 +423,11 @@ export function CommandPalette() {
                   <div key={model.id} className="flex items-center gap-3 w-full px-4 py-2.5">
                     <Download size={16} style={{ color: 'var(--color-text-tertiary)' }} />
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm truncate" style={{ color: 'var(--color-text)' }}>{model.id}</div>
+                      <div className="text-sm truncate" style={{ color: 'var(--color-text)' }}>{model.id.replace(/^ollama:/, '').replace(/^browser:/, '')}</div>
                       <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>{model.desc} &middot; {model.size}</div>
                     </div>
                     <button
-                      onClick={() => handlePull(model.id)}
+                      onClick={() => handlePull(`${OLLAMA_MODEL_PREFIX}${model.id}`)}
                       disabled={isPulling || !!pulling}
                       className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer"
                       style={{
