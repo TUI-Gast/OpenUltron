@@ -223,14 +223,14 @@ export async function fetchRecommendedModel(): Promise<{ model: string; reason: 
   return res.json();
 }
 
-export async function pullModel(modelName: string): Promise<void> {
+export async function pullModel(modelName: string, onProgress?: (progress: number, status: string) => void): Promise<void> {
   if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
     const rawModel = modelName.slice(OLLAMA_MODEL_PREFIX.length);
     if (isTauri()) {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('pull_ollama_model', { modelName: rawModel });
     } else {
-      await localModelManager.download(modelName);
+      await localModelManager.download(modelName, onProgress);
     }
     return;
   }
