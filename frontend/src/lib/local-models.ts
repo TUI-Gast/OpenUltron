@@ -312,13 +312,13 @@ export const localModelManager = {
     const ollama = await listOllamaModels().catch(() => [] as ModelInfo[]);
     return [...ollama, ...listBrowserModels()];
   },
-  async download(modelId: string): Promise<void> {
+  async download(modelId: string, onProgress?: (progress: number, status: string) => void): Promise<void> {
     if (modelId.startsWith(OLLAMA_MODEL_PREFIX)) {
-      await downloadOllamaModel(modelId.slice(OLLAMA_MODEL_PREFIX.length));
+      await downloadOllamaModel(modelId.slice(OLLAMA_MODEL_PREFIX.length), onProgress);
       return;
     }
     if (modelId.startsWith(BROWSER_MODEL_PREFIX)) {
-      await downloadBrowserModel(modelId.slice(BROWSER_MODEL_PREFIX.length));
+      await downloadBrowserModel(modelId.slice(BROWSER_MODEL_PREFIX.length), (event) => onProgress?.(Math.round(event.progress || 0), event.status || 'Loading model'));
       return;
     }
     throw new Error('Unsupported local model provider.');
