@@ -92,6 +92,7 @@ export function CommandPalette() {
   const [pulling, setPulling] = useState<string | null>(null);
   const [pullError, setPullError] = useState<string | null>(null);
   const [pullSuccess, setPullSuccess] = useState<string | null>(null);
+  const [pullProgress, setPullProgress] = useState<{ id: string; percent: number; status: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [customModel, setCustomModel] = useState('');
   const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
@@ -183,8 +184,9 @@ export function CommandPalette() {
   const handlePull = async (modelId: string) => {
     setPulling(modelId);
     setPullError(null);
+    setPullProgress({ id: modelId, percent: 0, status: 'Starting download' });
     try {
-      await pullModel(modelId);
+      await pullModel(modelId, (percent, status) => setPullProgress({ id: modelId, percent, status }));
       setPullSuccess(modelId);
       useAppStore.getState().addLogEntry({
         timestamp: Date.now(), level: 'info', category: 'model',
@@ -200,6 +202,7 @@ export function CommandPalette() {
       });
     } finally {
       setPulling(null);
+      setPullProgress(null);
     }
   };
 
@@ -437,7 +440,7 @@ export function CommandPalette() {
                         opacity: (isPulling || (pulling && !isPulling)) ? 0.5 : 1,
                       }}
                     >
-                      {isPulling ? <><Loader2 size={12} className="animate-spin" /> Downloading...</> :
+                      {isPulling ? <><Loader2 size={12} className="animate-spin" /> {pullProgress?.id === modelKey && pullProgress.percent > 0 ? `${pullProgress.percent}%` : 'Downloading...'}</> :
                        justInstalled ? <><Check size={12} /> Installed</> :
                        <><Download size={12} /> Download</>}
                     </button>
@@ -490,7 +493,7 @@ export function CommandPalette() {
                         className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer"
                         style={{ background: isInstalled || justInstalled ? 'var(--color-accent-subtle)' : 'var(--color-accent)', color: isInstalled || justInstalled ? 'var(--color-accent)' : 'var(--color-on-accent)', opacity: (isPulling || !!pulling) ? 0.5 : 1 }}
                       >
-                        {isPulling ? <><Loader2 size={12} className="animate-spin" /> Downloading...</> :
+                        {isPulling ? <><Loader2 size={12} className="animate-spin" /> {pullProgress?.id === id && pullProgress.percent > 0 ? `${pullProgress.percent}%` : 'Downloading...'}</> :
                          isInstalled || justInstalled ? <><Check size={12} /> Installed</> :
                          <><Download size={12} /> Download</>}
                       </button>
