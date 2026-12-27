@@ -9,7 +9,6 @@ import {
   downloadBrowserModel,
   downloadOllamaModel,
   forgetBrowserModelRegistration,
-  isLocalModelId,
   listBrowserModels,
   listOllamaModels,
 } from './local-models';
@@ -200,23 +199,24 @@ export async function resetInferenceSource(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function fetchModels(): Promise<ModelInfo[]> {
+  let remoteModels: ModelInfo[] = [];
   if (isTauri()) {
     try {
       const result = await tauriInvoke<{ data?: ModelInfo[] }>('fetch_models');
-      return result?.data || [];
+      remoteModels = result?.data || [];
     } catch {
-      // Fall through to fetch
+      // Fall through to the configured HTTP API.
     }
   }
-  const res = await apiFetch(`/v1/models`);
-  if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
-  const data = await res.json();
-  const remoteModels: ModelInfo[] = data.data || [];
-  // Local providers are discovered independently. A missing Ollama service
-  // must never prevent Gemini/cloud models from loading.
-  const [ollamaModels] = await Promise.all([
-    listOllamaModels().catch(() => [] as ModelInfo[]),
-  ]);
+  if (!isTauri() || remoteModels.length === 0) {
+    const res = await apiFetch(`/v1/models`);
+    if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
+    const data = await res.json();
+    remoteModels = data.data || [];
+  }
+  // Discover local providers separately. If Ollama is offline, cloud models
+  // and browser-cached models remain available.
+  const ollamaModels = await listOllamaModels().catch(() => [] as ModelInfo[]);
   return [...remoteModels, ...ollamaModels, ...listBrowserModels()];
 }
 
