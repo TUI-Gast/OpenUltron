@@ -59,9 +59,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Ultron',
-        short_name: 'Ultron',
-        description: 'On-device AI assistant',
+        name: 'Ronja',
+        short_name: 'Ronja',
+        description: 'Your personal AI assistant',
         theme_color: '#161618',
         background_color: '#161618',
         display: 'standalone',
