@@ -1,0 +1,306 @@
+/**
+ * Independent local inference providers.
+ *
+ * Ollama runs on a user's own machine. Browser models run in the current
+ * browser tab through Transformers.js/ONNX Runtime. Neither provider changes
+ * the configured cloud API URL or credentials.
+ */
+import type { ModelInfo } from '../types';
+
+export const OLLAMA_MODEL_PREFIX = 'ollama:';
+export const BROWSER_MODEL_PREFIX = 'browser:';
+const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
+const PROVIDER_SETTINGS_KEY = 'ronja-local-providers-v1';
+const BROWSER_MODELS_KEY = 'ronja-browser-models-v1';
+const BROWSER_CATALOGUE = [
+  {
+    id: 'onnx-community/Qwen2.5-0.5B-Instruct',
+    size: 'Small',
+    description: 'Compact instruction model; suitable for testing browser inference.',
+  },
+  {
+    id: 'onnx-community/SmolLM2-360M-Instruct',
+    size: 'Very small',
+    description: 'Lightweight browser model for constrained devices.',
+  },
+];
+
+type ProviderSettings = { ollamaUrl: string };
+type Progress = (event: { status?: string; progress?: number; file?: string }) => void;
+type ChatMessage = { role: string; content: string };
+type TransformersPipeline = ((messages: ChatMessage[], options: Record<string, unknown>) => Promise<any>) & {
+  tokenizer: any;
+  dispose?: () => Promise<void>;
+};
+
+const browserPipelines = new Map<string, TransformersPipeline>();
+
+function readSettings(): ProviderSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROVIDER_SETTINGS_KEY) || '{}');
+    return { ollamaUrl: String(saved.ollamaUrl || OLLAMA_DEFAULT_URL).replace(/\/+$/, '') };
+  } catch {
+    return { ollamaUrl: OLLAMA_DEFAULT_URL };
+  }
+}
+
+export function getOllamaUrl(): string {
+  return readSettings().ollamaUrl;
+}
+
+export function saveOllamaUrl(url: string): void {
+  const parsed = new URL(url.trim());
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error('Ollama URL must use HTTP or HTTPS.');
+  }
+  localStorage.setItem(PROVIDER_SETTINGS_KEY, JSON.stringify({ ollamaUrl: parsed.origin }));
+}
+
+function readInstalledBrowserModels(): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(BROWSER_MODELS_KEY) || '[]');
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberBrowserModel(model: string): void {
+  const models = new Set(readInstalledBrowserModels());
+  models.add(model);
+  localStorage.setItem(BROWSER_MODELS_KEY, JSON.stringify([...models]));
+}
+
+function forgetBrowserModel(model: string): void {
+  localStorage.setItem(BROWSER_MODELS_KEY, JSON.stringify(readInstalledBrowserModels().filter((id) => id !== model)));
+}
+
+export function browserModelCatalogue(): Array<{ id: string; size: string; description: string }> {
+  return BROWSER_CATALOGUE;
+}
+
+export async function listOllamaModels(): Promise<ModelInfo[]> {
+  const response = await fetch(`${getOllamaUrl()}/api/tags`, {
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}`);
+  const data = await response.json();
+  return (data.models || []).map((model: { name: string; modified_at?: string }) => ({
+    id: `${OLLAMA_MODEL_PREFIX}${model.name}`,
+    object: 'model',
+    created: model.modified_at ? Math.floor(new Date(model.modified_at).getTime() / 1000) : 0,
+    owned_by: 'ollama-local',
+  }));
+}
+
+export function listBrowserModels(): ModelInfo[] {
+  return readInstalledBrowserModels().map((id) => ({
+    id: `${BROWSER_MODEL_PREFIX}${id}`,
+    object: 'model',
+    created: 0,
+    owned_by: 'browser-local',
+  }));
+}
+
+export async function downloadOllamaModel(
+  model: string,
+  onProgress?: (progress: number, status: string) => void,
+): Promise<void> {
+  const response = await fetch(`${getOllamaUrl()}/api/pull`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: model, stream: true }),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(
+      detail || `Ollama download failed (${response.status}). Check that Ollama is running and allows this site in OLLAMA_ORIGINS.`,
+    );
+  }
+  if (!response.body) throw new Error('Ollama did not provide download progress.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        const progress = event.total > 0 ? Math.round((event.completed / event.total) * 100) : 0;
+        onProgress?.(progress, event.status || 'Downloading');
+        if (event.error) throw new Error(event.error);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function loadTransformersModule(): Promise<any> {
+  // CDN import keeps the large ONNX runtime out of the initial app bundle.
+  // Transformers.js stores fetched model assets in the browser's model cache.
+  const moduleUrl = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+  return import(/* @vite-ignore */ moduleUrl);
+}
+
+async function loadBrowserPipeline(model: string, onProgress?: Progress): Promise<TransformersPipeline> {
+  const cached = browserPipelines.get(model);
+  if (cached) return cached;
+  const { pipeline } = await loadTransformersModule();
+  const device = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
+  const generator = await pipeline('text-generation', model, {
+    device,
+    dtype: 'q4',
+    progress_callback: onProgress,
+  }) as TransformersPipeline;
+  browserPipelines.set(model, generator);
+  rememberBrowserModel(model);
+  return generator;
+}
+
+export async function downloadBrowserModel(model: string, onProgress?: Progress): Promise<void> {
+  await loadBrowserPipeline(model, onProgress);
+}
+
+export async function deleteOllamaModel(model: string): Promise<void> {
+  const response = await fetch(`${getOllamaUrl()}/api/delete`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: model }),
+  });
+  if (!response.ok) throw new Error(`Ollama delete failed: ${response.status}`);
+}
+
+export function forgetBrowserModelRegistration(model: string): void {
+  // Transformers.js owns its Cache Storage entries; unregistering hides the
+  // model from this app but does not claim to erase shared browser cache data.
+  browserPipelines.get(model)?.dispose?.().catch(() => {});
+  browserPipelines.delete(model);
+  forgetBrowserModel(model);
+}
+
+function asCompletionDelta(text: string): { event: string; data: string } {
+  return {
+    event: 'message',
+    data: JSON.stringify({ choices: [{ delta: { content: text } }] }),
+  };
+}
+
+async function* streamOllama(
+  model: string,
+  messages: ChatMessage[],
+  signal?: AbortSignal,
+): AsyncGenerator<{ event: string; data: string }> {
+  const response = await fetch(`${getOllamaUrl()}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, messages, stream: true }),
+    signal,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(detail || `Ollama chat failed: ${response.status}`);
+  }
+  if (!response.body) throw new Error('Ollama returned an empty response stream.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const chunk = JSON.parse(line);
+        if (chunk.error) throw new Error(chunk.error);
+        const text = chunk.message?.content;
+        if (text) yield asCompletionDelta(text);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  yield { event: 'message', data: JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] }) };
+}
+
+async function* streamBrowser(
+  model: string,
+  messages: ChatMessage[],
+  signal?: AbortSignal,
+): AsyncGenerator<{ event: string; data: string }> {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const generator = await loadBrowserPipeline(model);
+  const { TextStreamer } = await loadTransformersModule();
+  const chunks: string[] = [];
+  let wake: (() => void) | undefined;
+  let finished = false;
+  let failure: unknown;
+  const streamer = new TextStreamer(generator.tokenizer, {
+    skip_prompt: true,
+    skip_special_tokens: true,
+    callback_function: (piece: string) => {
+      if (piece) chunks.push(piece);
+      wake?.();
+    },
+  });
+  const generation = generator(messages, {
+    max_new_tokens: 512,
+    temperature: 0.7,
+    streamer,
+  }).then(() => {
+    finished = true;
+    wake?.();
+  }).catch((error: unknown) => {
+    failure = error;
+    finished = true;
+    wake?.();
+  });
+
+  const abort = () => wake?.();
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    while (!finished || chunks.length > 0) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const piece = chunks.shift();
+      if (piece) {
+        yield asCompletionDelta(piece);
+      } else if (!finished) {
+        await new Promise<void>((resolve) => { wake = resolve; });
+        wake = undefined;
+      }
+    }
+    await generation;
+    if (failure) throw failure;
+  } finally {
+    signal?.removeEventListener('abort', abort);
+  }
+  yield { event: 'message', data: JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] }) };
+}
+
+export async function* streamLocalChat(
+  modelId: string,
+  messages: ChatMessage[],
+  signal?: AbortSignal,
+): AsyncGenerator<{ event: string; data: string }> {
+  if (modelId.startsWith(OLLAMA_MODEL_PREFIX)) {
+    yield* streamOllama(modelId.slice(OLLAMA_MODEL_PREFIX.length), messages, signal);
+    return;
+  }
+  if (modelId.startsWith(BROWSER_MODEL_PREFIX)) {
+    yield* streamBrowser(modelId.slice(BROWSER_MODEL_PREFIX.length), messages, signal);
+    return;
+  }
+  throw new Error('Unknown local model provider.');
+}
+
+export function isLocalModelId(modelId: string): boolean {
+  return modelId.startsWith(OLLAMA_MODEL_PREFIX) || modelId.startsWith(BROWSER_MODEL_PREFIX);
+}
