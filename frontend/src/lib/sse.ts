@@ -1,6 +1,7 @@
 import type { ResearchEvent, SSEEvent } from '../types';
 import { getBase, authHeaders } from './api';
 import { timeZoneHeaders } from './timezone';
+import { isLocalModelId, streamLocalChat } from './local-models';
 
 export interface ChatRequest {
   model: string;
@@ -14,6 +15,10 @@ export async function* streamChat(
   request: ChatRequest,
   signal?: AbortSignal,
 ): AsyncGenerator<SSEEvent> {
+  if (isLocalModelId(request.model)) {
+    yield* streamLocalChat(request.model, request.messages, signal);
+    return;
+  }
   const base = getBase();
   const response = await fetch(`${base}/v1/chat/completions`, {
     method: 'POST',
