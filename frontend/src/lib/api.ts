@@ -216,7 +216,9 @@ export async function fetchModels(): Promise<ModelInfo[]> {
   }
   // Discover local providers separately. If Ollama is offline, cloud models
   // and browser-cached models remain available.
-  const ollamaModels = await listOllamaModels().catch(() => [] as ModelInfo[]);
+  const ollamaModels = isTauri()
+    ? []
+    : await listOllamaModels().catch(() => [] as ModelInfo[]);
   return [...remoteModels, ...ollamaModels, ...listBrowserModels()];
 }
 
@@ -228,7 +230,13 @@ export async function fetchRecommendedModel(): Promise<{ model: string; reason: 
 
 export async function pullModel(modelName: string): Promise<void> {
   if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
-    await downloadOllamaModel(modelName.slice(OLLAMA_MODEL_PREFIX.length));
+    const rawModel = modelName.slice(OLLAMA_MODEL_PREFIX.length);
+    if (isTauri()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('pull_ollama_model', { modelName: rawModel });
+    } else {
+      await downloadOllamaModel(rawModel);
+    }
     return;
   }
   if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
@@ -259,7 +267,13 @@ export async function pullModel(modelName: string): Promise<void> {
 
 export async function deleteModel(modelName: string): Promise<void> {
   if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
-    await deleteOllamaModel(modelName.slice(OLLAMA_MODEL_PREFIX.length));
+    const rawModel = modelName.slice(OLLAMA_MODEL_PREFIX.length);
+    if (isTauri()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('delete_ollama_model', { modelName: rawModel });
+    } else {
+      await deleteOllamaModel(rawModel);
+    }
     return;
   }
   if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
