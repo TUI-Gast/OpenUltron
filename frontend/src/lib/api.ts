@@ -195,26 +195,25 @@ export async function resetInferenceSource(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function fetchModels(): Promise<ModelInfo[]> {
-  let remoteModels: ModelInfo[] = [];
-  if (isTauri()) {
-    try {
-      const result = await tauriInvoke<{ data?: ModelInfo[] }>('fetch_models');
-      remoteModels = result?.data || [];
-    } catch {
-      // Fall through to the configured HTTP API.
-    }
-  }
-  if (!isTauri() || remoteModels.length === 0) {
-    const res = await apiFetch(`/v1/models`);
-    if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
-    const data = await res.json();
-    remoteModels = data.data || [];
-  }
-  // Discover local providers separately. If Ollama is offline, cloud models
-  // and browser-cached models remain available.
+  // Local models are discovered first so browser inference remains usable even
+  // when the cloud API is temporarily unavailable.
   const localModels = isTauri()
     ? listBrowserModels()
     : await localModelManager.list();
+  let remoteModels: ModelInfo[] = [];
+  try {
+    if (isTauri()) {
+      const result = await tauriInvoke<{ data?: ModelInfo[] }>('fetch_models');
+      remoteModels = result?.data || [];
+    } else {
+      const res = await apiFetch(`/v1/models`);
+      if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
+      const data = await res.json();
+      remoteModels = data.data || [];
+    }
+  } catch (error) {
+    if (localModels.length === 0) throw error;
+  }
   return [...remoteModels, ...localModels];
 }
 
