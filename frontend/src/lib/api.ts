@@ -5,12 +5,8 @@ import { getPhonePairKey } from './vault';
 import {
   BROWSER_MODEL_PREFIX,
   OLLAMA_MODEL_PREFIX,
-  deleteOllamaModel,
-  downloadBrowserModel,
-  downloadOllamaModel,
-  forgetBrowserModelRegistration,
+  localModelManager,
   listBrowserModels,
-  listOllamaModels,
 } from './local-models';
 
 // ---------------------------------------------------------------------------
@@ -216,10 +212,10 @@ export async function fetchModels(): Promise<ModelInfo[]> {
   }
   // Discover local providers separately. If Ollama is offline, cloud models
   // and browser-cached models remain available.
-  const ollamaModels = isTauri()
-    ? []
-    : await listOllamaModels().catch(() => [] as ModelInfo[]);
-  return [...remoteModels, ...ollamaModels, ...listBrowserModels()];
+  const localModels = isTauri()
+    ? listBrowserModels()
+    : await localModelManager.list();
+  return [...remoteModels, ...localModels];
 }
 
 export async function fetchRecommendedModel(): Promise<{ model: string; reason: string }> {
@@ -235,12 +231,12 @@ export async function pullModel(modelName: string): Promise<void> {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('pull_ollama_model', { modelName: rawModel });
     } else {
-      await downloadOllamaModel(rawModel);
+      await localModelManager.download(modelName);
     }
     return;
   }
   if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
-    await downloadBrowserModel(modelName.slice(BROWSER_MODEL_PREFIX.length));
+    await localModelManager.download(modelName);
     return;
   }
   // In Tauri, go through the Rust backend directly (avoids CORS / timeout
@@ -272,12 +268,12 @@ export async function deleteModel(modelName: string): Promise<void> {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('delete_ollama_model', { modelName: rawModel });
     } else {
-      await deleteOllamaModel(rawModel);
+      await localModelManager.remove(modelName);
     }
     return;
   }
   if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
-    forgetBrowserModelRegistration(modelName.slice(BROWSER_MODEL_PREFIX.length));
+    await localModelManager.remove(modelName);
     return;
   }
   if (isTauri()) {
@@ -303,7 +299,7 @@ const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'ope
 export async function preloadModel(modelName: string, owner?: string): Promise<void> {
   // Browser models are loaded by their provider when selected.
   if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
-    await downloadBrowserModel(modelName.slice(BROWSER_MODEL_PREFIX.length));
+    await localModelManager.download(modelName);
     return;
   }
   // Ollama models are loaded by the configured local Ollama instance.
