@@ -304,3 +304,35 @@ export async function* streamLocalChat(
 export function isLocalModelId(modelId: string): boolean {
   return modelId.startsWith(OLLAMA_MODEL_PREFIX) || modelId.startsWith(BROWSER_MODEL_PREFIX);
 }
+
+
+/** Single registry/dispatch point for every browser-side local model provider. */
+export const localModelManager = {
+  async list(): Promise<ModelInfo[]> {
+    const ollama = await listOllamaModels().catch(() => [] as ModelInfo[]);
+    return [...ollama, ...listBrowserModels()];
+  },
+  async download(modelId: string): Promise<void> {
+    if (modelId.startsWith(OLLAMA_MODEL_PREFIX)) {
+      await downloadOllamaModel(modelId.slice(OLLAMA_MODEL_PREFIX.length));
+      return;
+    }
+    if (modelId.startsWith(BROWSER_MODEL_PREFIX)) {
+      await downloadBrowserModel(modelId.slice(BROWSER_MODEL_PREFIX.length));
+      return;
+    }
+    throw new Error('Unsupported local model provider.');
+  },
+  async remove(modelId: string): Promise<void> {
+    if (modelId.startsWith(OLLAMA_MODEL_PREFIX)) {
+      await deleteOllamaModel(modelId.slice(OLLAMA_MODEL_PREFIX.length));
+      return;
+    }
+    if (modelId.startsWith(BROWSER_MODEL_PREFIX)) {
+      forgetBrowserModelRegistration(modelId.slice(BROWSER_MODEL_PREFIX.length));
+      return;
+    }
+    throw new Error('Unsupported local model provider.');
+  },
+  stream: streamLocalChat,
+};
