@@ -10,6 +10,7 @@ import {
   getCloudKeyStatus,
   saveCloudKey,
 } from '../lib/api';
+import { BROWSER_MODEL_PREFIX, OLLAMA_MODEL_PREFIX, browserModelCatalogue } from '../lib/local-models';
 
 /** Popular models that users can download from the catalogue. */
 const CATALOGUE_MODELS = [
@@ -82,7 +83,7 @@ const CLOUD_PROVIDERS: CloudProvider[] = [
   },
 ];
 
-type Tab = 'installed' | 'catalogue' | 'cloud';
+type Tab = 'installed' | 'catalogue' | 'browser' | 'cloud';
 
 export function CommandPalette() {
   const [query, setQuery] = useState('');
@@ -223,7 +224,7 @@ export function CommandPalette() {
   const handleCustomPull = async () => {
     const name = customModel.trim();
     if (!name) return;
-    await handlePull(name);
+    await handlePull(`${OLLAMA_MODEL_PREFIX}${name}`);
     setCustomModel('');
   };
 
@@ -271,7 +272,8 @@ export function CommandPalette() {
 
   const TAB_LABELS: Record<Tab, string> = {
     installed: `Installed Models (${models.length})`,
-    catalogue: 'Download',
+    catalogue: 'Ollama',
+    browser: 'Browser AI',
     cloud: 'Cloud Models',
   };
 
@@ -293,7 +295,7 @@ export function CommandPalette() {
       >
         {/* Tabs */}
         <div className="flex" style={{ borderBottom: '1px solid var(--color-border)' }}>
-          {(['installed', 'catalogue', 'cloud'] as Tab[]).map((t) => (
+          {(['installed', 'catalogue', 'browser', 'cloud'] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -395,7 +397,7 @@ export function CommandPalette() {
                         </span>
                       )}
                     </button>
-                    {model.owned_by !== 'litellm' && (
+                    {model.owned_by !== 'litellm' && model.owned_by !== 'browser-local' && (
                       <button
                         onClick={() => handleDelete(model.id)}
                         disabled={isDeleting}
@@ -462,6 +464,39 @@ export function CommandPalette() {
                 </div>
               </div>
             </>
+          ) : tab === 'browser' ? (
+            <div>
+              <div className="px-4 py-3 text-[11px]" style={{ color: 'var(--color-text-tertiary)', borderBottom: '1px solid var(--color-border)' }}>
+                Runs entirely in this browser using WebGPU when supported, otherwise WASM. First download can be large; models are cached by the browser.
+              </div>
+              {browserModelCatalogue()
+                .filter((model) => !query || model.id.toLowerCase().includes(query.toLowerCase()) || model.description.toLowerCase().includes(query.toLowerCase()))
+                .map((model) => {
+                  const id = `${BROWSER_MODEL_PREFIX}${model.id}`;
+                  const isInstalled = installedIds.has(id);
+                  const isPulling = pulling === id;
+                  const justInstalled = pullSuccess === id;
+                  return (
+                    <div key={id} className="flex items-center gap-3 w-full px-4 py-2.5">
+                      <Download size={16} style={{ color: 'var(--color-text-tertiary)' }} />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm truncate" style={{ color: 'var(--color-text)' }}>{model.id}</div>
+                        <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>{model.description} · {model.size}</div>
+                      </div>
+                      <button
+                        onClick={() => handlePull(id)}
+                        disabled={isInstalled || isPulling || !!pulling}
+                        className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer"
+                        style={{ background: isInstalled || justInstalled ? 'var(--color-accent-subtle)' : 'var(--color-accent)', color: isInstalled || justInstalled ? 'var(--color-accent)' : 'var(--color-on-accent)', opacity: (isPulling || !!pulling) ? 0.5 : 1 }}
+                      >
+                        {isPulling ? <><Loader2 size={12} className="animate-spin" /> Downloading...</> :
+                         isInstalled || justInstalled ? <><Check size={12} /> Installed</> :
+                         <><Download size={12} /> Download</>}
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
           ) : (
             /* ── Cloud Models tab ── */
             <div className="px-4 py-2">
@@ -575,7 +610,9 @@ export function CommandPalette() {
               <span><kbd className="font-mono">Esc</kbd> Close</span>
             </>
           ) : tab === 'catalogue' ? (
-            <span>Models are downloaded from the Ollama registry</span>
+            <span>Downloads run on the Ollama instance configured on this device</span>
+          ) : tab === 'browser' ? (
+            <span>Browser model files are cached locally; WebGPU support depends on this device</span>
           ) : (
             <span>API keys are stored locally and never sent to Ultron servers</span>
           )}
