@@ -14,6 +14,7 @@ Ultron points Tailscale at its own port: when you press Pair, and at each start.
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
@@ -165,14 +166,23 @@ def is_local(headers) -> bool:  # noqa: ANN001  (any mapping with lowercase .get
 
 
 def guard_middleware(app):  # noqa: ANN001, ANN201
-    """ASGI guard: a request addressed to another host needs the pairing key.
+    """Guard remote phone access unless a hosted deployment explicitly disables pairing.
 
-    Covers every route (not only /v1/ultron), so `tailscale serve` exposes
-    nothing to the tailnet without the key. CORS preflights never reach here:
-    CORSMiddleware sits outside and answers them itself.
+    A public hosted API must opt out of this PC/Tailscale-specific guard and keep
+    OPENJARVIS_API_KEY configured; API authentication then protects its API routes.
     """
+    remote_guard_disabled = os.environ.get(
+        "OPENJARVIS_PHONE_LINK_DISABLED", ""
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    if remote_guard_disabled and not os.environ.get("OPENJARVIS_API_KEY", "").strip():
+        raise RuntimeError(
+            "OPENJARVIS_PHONE_LINK_DISABLED requires OPENJARVIS_API_KEY"
+        )
 
     async def guarded(scope, receive, send):  # noqa: ANN001
+        if remote_guard_disabled:
+            await app(scope, receive, send)
+            return
         if scope["type"] in ("http", "websocket"):
             raw = scope["headers"]
             headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in raw}
