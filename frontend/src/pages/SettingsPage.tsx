@@ -213,12 +213,14 @@ function LocalEngineManager() {
         <div className="flex items-center justify-between gap-2">
           <div className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Gast Browser Engine</div>
           <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-            {capabilities.webgpu ? 'WebGPU available' : capabilities.wasm ? 'WASM fallback' : 'Inference unsupported'}
+            {capabilities.webgpu ? 'WebGPU detected · automatic' : capabilities.wasm ? 'WASM detected · automatic fallback' : 'Inference unsupported'}
           </span>
         </div>
         <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
           Runs in this browser. Model files download to this browser's cache; the first download needs internet and storage.
-          { !capabilities.secureContext ? ' A secure HTTPS context is required for WebGPU.' : '' }
+          {capabilities.deviceMemoryGB !== null ? ` Device memory reported: ${capabilities.deviceMemoryGB} GB.` : ''}
+          { !capabilities.secureContext ? ' WebGPU needs HTTPS; Gast will use WASM when available.' : '' }
+          {' '}Choose the small SmolLM2 model in the chat model picker and Gast will download it automatically on first use; no terminal, extension, or browser settings are needed.
         </p>
         {browserModelCatalogue().map((model) => {
           const installed = installedBrowserModels.has(model.id);
@@ -237,7 +239,7 @@ function LocalEngineManager() {
                 <button type="button" onClick={() => void installBrowserModel(model.id)} disabled={!!downloadState || !capabilities.wasm}
                   className="text-xs px-2 py-1 rounded cursor-pointer disabled:opacity-40"
                   style={{ color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
-                  {downloading ? 'Downloading…' : 'Download'}
+                  {downloading ? 'Preparing…' : model.id === 'onnx-community/SmolLM2-360M-Instruct' ? 'Download now' : 'Download'}
                 </button>
               )}
             </div>

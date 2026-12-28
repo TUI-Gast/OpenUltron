@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, listOllamaModels } from './local-models';
+import { extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listOllamaModels } from './local-models';
 
 describe('browser model output recovery', () => {
   it('extracts the assistant turn from Transformers.js chat output', () => {
@@ -80,9 +80,11 @@ describe('Ollama local engine', () => {
 });
 
 describe('browser runtime capability detection', () => {
-  it('always reports WebAssembly availability when the runtime provides it', () => {
+  it('detects WebAssembly and selects an automatic browser fallback on supported devices', () => {
     const capabilities = getBrowserRuntimeCapabilities();
     expect(capabilities.wasm).toBe(true);
+    expect(capabilities.supported).toBe(true);
     expect(['webgpu', 'wasm']).toContain(capabilities.preferredDevice);
+    expect(getAutomaticBrowserModel()?.id).toBe('browser:onnx-community/SmolLM2-360M-Instruct');
   });
 });

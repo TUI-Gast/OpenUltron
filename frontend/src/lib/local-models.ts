@@ -12,16 +12,17 @@ export const BROWSER_MODEL_PREFIX = 'browser:';
 const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
 const PROVIDER_SETTINGS_KEY = 'ronja-local-providers-v1';
 const BROWSER_MODELS_KEY = 'ronja-browser-models-v1';
+const DEFAULT_BROWSER_MODEL = 'onnx-community/SmolLM2-360M-Instruct';
 const BROWSER_CATALOGUE = [
+  {
+    id: DEFAULT_BROWSER_MODEL,
+    size: 'Very small',
+    description: 'Automatic local fallback for supported browsers; downloads on first use.',
+  },
   {
     id: 'onnx-community/Qwen2.5-0.5B-Instruct',
     size: 'Small',
-    description: 'Compact instruction model; suitable for testing browser inference.',
-  },
-  {
-    id: 'onnx-community/SmolLM2-360M-Instruct',
-    size: 'Very small',
-    description: 'Lightweight browser model for constrained devices.',
+    description: 'A larger alternative for devices with more available memory.',
   },
 ];
 
@@ -65,19 +66,43 @@ export type BrowserRuntimeCapabilities = {
   secureContext: boolean;
   webgpu: boolean;
   wasm: boolean;
+  supported: boolean;
   preferredDevice: 'webgpu' | 'wasm';
+  deviceMemoryGB: number | null;
+  hardwareConcurrency: number;
 };
 
-/** Report browser capabilities without claiming that every model will fit in memory. */
+/** Detect capabilities directly; blocked diagnostic pages and extensions are not required. */
 export function getBrowserRuntimeCapabilities(): BrowserRuntimeCapabilities {
   const secureContext = typeof window !== 'undefined' && window.isSecureContext;
-  const webgpu = secureContext && typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const browserNavigator = typeof navigator !== 'undefined' ? navigator : undefined;
+  const webgpu = !!secureContext && !!browserNavigator && 'gpu' in browserNavigator;
   const wasm = typeof WebAssembly !== 'undefined';
+  const deviceMemory = browserNavigator && 'deviceMemory' in browserNavigator
+    ? Number((browserNavigator as Navigator & { deviceMemory?: number }).deviceMemory) || null
+    : null;
   return {
     secureContext,
     webgpu,
     wasm,
+    supported: wasm,
     preferredDevice: webgpu ? 'webgpu' : 'wasm',
+    deviceMemoryGB: deviceMemory,
+    hardwareConcurrency: browserNavigator?.hardwareConcurrency || 1,
+  };
+}
+
+/** A selectable fallback appears only when the browser has a usable inference runtime. */
+export function getAutomaticBrowserModel(): ModelInfo | null {
+  const capabilities = getBrowserRuntimeCapabilities();
+  if (!capabilities.supported || (capabilities.deviceMemoryGB !== null && capabilities.deviceMemoryGB < 2)) {
+    return null;
+  }
+  return {
+    id: `${BROWSER_MODEL_PREFIX}${DEFAULT_BROWSER_MODEL}`,
+    object: 'model',
+    created: 0,
+    owned_by: 'browser-local',
   };
 }
 
@@ -411,7 +436,12 @@ export function isLocalModelId(modelId: string): boolean {
 export const localModelManager = {
   async list(): Promise<ModelInfo[]> {
     const ollama = await listOllamaModels().catch(() => [] as ModelInfo[]);
-    return [...ollama, ...listBrowserModels()];
+    const browserModels = listBrowserModels();
+    const automaticFallback = getAutomaticBrowserModel();
+    if (automaticFallback && !browserModels.some((model) => model.id === automaticFallback.id)) {
+      browserModels.push(automaticFallback);
+    }
+    return [...ollama, ...browserModels];
   },
   async download(modelId: string, onProgress?: (progress: number, status: string) => void): Promise<void> {
     if (modelId.startsWith(OLLAMA_MODEL_PREFIX)) {
