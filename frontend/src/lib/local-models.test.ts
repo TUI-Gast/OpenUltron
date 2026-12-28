@@ -81,6 +81,10 @@ describe('local model provider registry', () => {
     expect(isLocalModelId('default')).toBe(false);
   });
 
+  it('defaults to the official instruction-tuned SmolLM2 ONNX checkpoint', () => {
+    expect(browserModelCatalogue()[0].id).toBe('onnx-community/SmolLM2-360M-Instruct-ONNX');
+  });
+
   it('offers browser models with stable provider ids and descriptions', () => {
     const catalogue = browserModelCatalogue();
     expect(catalogue.length).toBeGreaterThan(0);
