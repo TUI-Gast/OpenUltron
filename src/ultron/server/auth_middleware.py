@@ -37,6 +37,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, api_key: str = "") -> None:  # noqa: ANN001
         super().__init__(app)
         self._api_key = api_key or os.environ.get("OPENJARVIS_API_KEY", "")
+        # Trusted server-side marker added only by the Gast Cloudflare gateway.
+        self._gateway_key = os.environ.get("OPENJARVIS_PHONE_KEY", "")
 
     async def dispatch(self, request: Request, call_next):  # noqa: ANN001
         # Browser CORS preflights never carry Authorization, and rejecting
@@ -48,7 +50,13 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if self._api_key and self._requires_auth(request.url.path):
             auth = request.headers.get("Authorization", "")
+            gateway_token = request.headers.get("X-Gast-Gateway", "")
+            gateway_valid = bool(self._gateway_key) and _api_keys_match(
+                gateway_token, self._gateway_key
+            )
             if not auth:
+                if gateway_valid:
+                    return await call_next(request)
                 return JSONResponse(
                     {"detail": "Missing Authorization header"},
                     status_code=401,
@@ -56,6 +64,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
             scheme, _, token = auth.partition(" ")
             # Constant-time comparison to avoid leaking the key via timing.
             if scheme.lower() != "bearer" or not _api_keys_match(token, self._api_key):
+                if gateway_valid:
+                    return await call_next(request)
                 return JSONResponse(
                     {"detail": "Invalid API key"},
                     status_code=401,
