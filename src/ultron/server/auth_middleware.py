@@ -37,7 +37,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, api_key: str = "") -> None:  # noqa: ANN001
         super().__init__(app)
         self._api_key = api_key or os.environ.get("OPENJARVIS_API_KEY", "")
-        # Trusted server-side marker added only by the Gast Cloudflare gateway.
+        # The Gast Cloudflare gateway injects the existing server-side phone key.
         self._gateway_key = os.environ.get("OPENJARVIS_PHONE_KEY", "")
 
     async def dispatch(self, request: Request, call_next):  # noqa: ANN001
@@ -50,7 +50,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if self._api_key and self._requires_auth(request.url.path):
             auth = request.headers.get("Authorization", "")
-            gateway_token = request.headers.get("X-Gast-Gateway", "")
+            gateway_token = request.headers.get("X-Ultron-Phone", "")
             gateway_valid = bool(self._gateway_key) and _api_keys_match(
                 gateway_token, self._gateway_key
             )
