@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canonicalBrowserModelId, extractBrowserGeneratedText, formatBrowserMessages, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listBrowserModels, listOllamaModels } from './local-models';
+import { canonicalBrowserModelId, extractBrowserGeneratedText, formatBrowserMessages, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listBrowserModels, listOllamaModels, orderModelsForLocalOllama } from './local-models';
 
 describe('browser model output recovery', () => {
   it('formats messages for a tokenizer without a chat template', () => {
@@ -90,6 +90,26 @@ describe('local model provider registry', () => {
     expect(catalogue.length).toBeGreaterThan(0);
     expect(catalogue.every((model) => model.id && model.size && model.description)).toBe(true);
     expect(new Set(catalogue.map((model) => model.id)).size).toBe(catalogue.length);
+  });
+});
+
+describe('local model ordering', () => {
+  it('prefers installed Ollama models, then hosted models, then browser fallback', () => {
+    const model = (id: string, owned_by: string) => ({
+      id, object: 'model', created: 0, owned_by,
+    });
+    const ordered = orderModelsForLocalOllama(
+      [
+        model('browser:small', 'browser-local'),
+        model('ollama:qwen2.5:3b', 'ollama-local'),
+      ],
+      [model('cloud-model', 'hosted')],
+    );
+    expect(ordered.map((entry) => entry.id)).toEqual([
+      'ollama:qwen2.5:3b',
+      'cloud-model',
+      'browser:small',
+    ]);
   });
 });
 
