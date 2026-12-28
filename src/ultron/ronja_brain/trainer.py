@@ -18,14 +18,18 @@ from .tokenizer import ByteTokenizer
 
 def evaluate_loss(model: RonjaGPT, loader: DataLoader, device: torch.device) -> float:
     model.eval()
-    losses: list[float] = []
+    weighted_loss = 0.0
+    valid_tokens = 0
     with torch.no_grad():
         for x, y in loader:
-            _, loss = model(x.to(device), y.to(device))
-            if loss is not None:
-                losses.append(float(loss.item()))
+            targets = y.to(device)
+            _, loss = model(x.to(device), targets)
+            count = int((targets != -100).sum().item())
+            if loss is not None and count:
+                weighted_loss += float(loss.item()) * count
+                valid_tokens += count
     model.train()
-    return sum(losses) / len(losses) if losses else float("inf")
+    return weighted_loss / valid_tokens if valid_tokens else float("inf")
 
 
 def train(
