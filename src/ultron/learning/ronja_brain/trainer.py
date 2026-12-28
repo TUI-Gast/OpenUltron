@@ -1,0 +1,124 @@
+"""Reproducible CPU/GPU training entry point for Ronja Brain V0.1."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+from pathlib import Path
+
+import torch
+from torch.utils.data import DataLoader, random_split
+
+from .config import BrainConfig
+from .data import TextWindowDataset, load_text
+from .model import RonjaGPT
+from .tokenizer import ByteTokenizer
+
+
+def evaluate_loss(model: RonjaGPT, loader: DataLoader, device: torch.device) -> float:
+    model.eval()
+    losses: list[float] = []
+    with torch.no_grad():
+        for x, y in loader:
+            _, loss = model(x.to(device), y.to(device))
+            if loss is not None:
+                losses.append(float(loss.item()))
+    model.train()
+    return sum(losses) / len(losses) if losses else float("inf")
+
+
+def train(
+    dataset_path: str,
+    output_dir: str,
+    *,
+    steps: int = 200,
+    batch_size: int = 16,
+    learning_rate: float = 3e-4,
+    seed: int = 42,
+    device_name: str = "auto",
+    config: BrainConfig | None = None,
+) -> dict:
+    if steps < 1 or batch_size < 1 or learning_rate <= 0:
+        raise ValueError("steps, batch_size, and learning_rate must be positive")
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    device = torch.device(
+        "cuda" if device_name == "auto" and torch.cuda.is_available()
+        else "cpu" if device_name == "auto" else device_name
+    )
+    config = config or BrainConfig()
+    tokenizer = ByteTokenizer()
+    dataset = TextWindowDataset(load_text(dataset_path), tokenizer, config.block_size)
+    if len(dataset) < 2:
+        train_set, val_set = dataset, dataset
+    else:
+        val_size = max(1, int(len(dataset) * 0.1))
+        train_size = len(dataset) - val_size
+        train_set, val_set = random_split(
+            dataset, [train_size, val_size], generator=torch.Generator().manual_seed(seed)
+        )
+    train_loader = DataLoader(train_set, batch_size=batch_size, shuffle=True)
+    val_loader = DataLoader(val_set, batch_size=batch_size)
+    model = RonjaGPT(config).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
+    history: list[dict] = []
+    iterator = iter(train_loader)
+    for step in range(1, steps + 1):
+        try:
+            x, y = next(iterator)
+        except StopIteration:
+            iterator = iter(train_loader)
+            x, y = next(iterator)
+        x, y = x.to(device), y.to(device)
+        model.train()
+        _, loss = model(x, y)
+        if loss is None:
+            raise RuntimeError("model did not return a training loss")
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        if step == 1 or step % max(1, steps // 10) == 0 or step == steps:
+            val_loss = evaluate_loss(model, val_loader, device)
+            history.append({"step": step, "train_loss": float(loss.item()), "val_loss": val_loss})
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    checkpoint = {
+        "format_version": 1,
+        "model_config": config.to_dict(),
+        "model_state_dict": model.cpu().state_dict(),
+        "training": {
+            "steps": steps, "seed": seed, "learning_rate": learning_rate,
+            "batch_size": batch_size, "device": str(device), "history": history,
+            "initialization": "random",
+        },
+    }
+    torch.save(checkpoint, output / "ronja-brain-v0.1.pt")
+    (output / "training-metrics.json").write_text(
+        json.dumps(history, indent=2), encoding="utf-8"
+    )
+    return {"checkpoint": str(output / "ronja-brain-v0.1.pt"), "history": history}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Train Ronja Brain V0.1 from random weights.")
+    parser.add_argument("--data", required=True, help="UTF-8 plain-text training corpus")
+    parser.add_argument("--output", default="artifacts/ronja-brain-v0.1")
+    parser.add_argument("--steps", type=int, default=200)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--learning-rate", type=float, default=3e-4)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
+    args = parser.parse_args()
+    result = train(
+        args.data, args.output, steps=args.steps, batch_size=args.batch_size,
+        learning_rate=args.learning_rate, seed=args.seed, device_name=args.device,
+    )
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
