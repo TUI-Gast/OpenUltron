@@ -231,6 +231,24 @@ async function* streamOllama(
   yield { event: 'message', data: JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] }) };
 }
 
+/**
+ * Transformers.js normally streams through TextStreamer, but some browser/
+ * backend combinations can complete generation without invoking its text
+ * callback. Recover the final assistant turn in that case instead of silently
+ * saving an empty answer.
+ */
+export function extractBrowserGeneratedText(result: unknown): string {
+  if (!Array.isArray(result) || result.length === 0) return '';
+  const generated = (result[0] as { generated_text?: unknown } | null)?.generated_text;
+  if (typeof generated === 'string') return generated.trim();
+  if (!Array.isArray(generated)) return '';
+  const assistant = [...generated].reverse().find(
+    (message) => message && typeof message === 'object'
+      && (message as { role?: unknown }).role === 'assistant',
+  ) as { content?: unknown } | undefined;
+  return typeof assistant?.content === 'string' ? assistant.content.trim() : '';
+}
+
 async function* streamBrowser(
   model: string,
   messages: ChatMessage[],
@@ -240,45 +258,65 @@ async function* streamBrowser(
   const generator = await loadBrowserPipeline(model);
   const { TextStreamer } = await loadTransformersModule();
   const chunks: string[] = [];
+  let emittedText = false;
   let wake: (() => void) | undefined;
   let finished = false;
   let failure: unknown;
+  let generationResult: unknown;
+  const notify = () => {
+    const resume = wake;
+    wake = undefined;
+    resume?.();
+  };
   const streamer = new TextStreamer(generator.tokenizer, {
     skip_prompt: true,
     skip_special_tokens: true,
     callback_function: (piece: string) => {
       if (piece) chunks.push(piece);
-      wake?.();
+      notify();
     },
   });
   const generation = generator(messages, {
     max_new_tokens: 512,
     temperature: 0.7,
     streamer,
-  }).then(() => {
+  }).then((result: unknown) => {
+    generationResult = result;
     finished = true;
-    wake?.();
+    notify();
   }).catch((error: unknown) => {
     failure = error;
     finished = true;
-    wake?.();
+    notify();
   });
 
-  const abort = () => wake?.();
+  const abort = () => notify();
   signal?.addEventListener('abort', abort, { once: true });
   try {
     while (!finished || chunks.length > 0) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       const piece = chunks.shift();
       if (piece) {
+        emittedText = true;
         yield asCompletionDelta(piece);
       } else if (!finished) {
         await new Promise<void>((resolve) => { wake = resolve; });
-        wake = undefined;
       }
     }
     await generation;
     if (failure) throw failure;
+
+    // Fallback for runtimes that return a completed chat turn but emit no
+    // TextStreamer callbacks. Do not duplicate text when streaming worked.
+    if (!emittedText) {
+      const fallback = extractBrowserGeneratedText(generationResult);
+      if (!fallback) {
+        throw new Error(
+          'The browser model finished without returning any text. Reload the model and try again.',
+        );
+      }
+      yield asCompletionDelta(fallback);
+    }
   } finally {
     signal?.removeEventListener('abort', abort);
   }
