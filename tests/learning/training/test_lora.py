@@ -215,6 +215,76 @@ class TestAssistantOnlyLabels:
         assert (item["labels"][:prompt_length] == -100).all()
         assert (item["labels"][prompt_length:] != -100).any()
 
+    def test_prepare_dataset_masks_token_spanning_prompt_answer_boundary(self) -> None:
+        trainer = LoRATrainer.__new__(LoRATrainer)
+        trainer.config = LoRATrainingConfig(max_seq_length=64)
+        trainer.tokenizer = _BoundarySpanningTokenizer()
+
+        pair = {"input": "question", "output": "answer"}
+        item = trainer.prepare_dataset([pair])[0]
+        prompt_length = len(trainer._format_prompt(pair))
+
+        # The token beginning before the boundary contains both prompt and
+        # answer characters, so it must be ignored rather than trained on.
+        assert item["offset_mapping"][prompt_length - 1].tolist() == [
+            prompt_length - 1, prompt_length + 1
+        ]
+        assert item["labels"][prompt_length - 1].item() == -100
+        # The next token starts wholly inside the assistant answer and remains.
+        assert item["labels"][prompt_length].item() != -100
+
+    def test_prepare_dataset_explains_slow_tokenizer_offset_failure(self) -> None:
+        trainer = LoRATrainer.__new__(LoRATrainer)
+        trainer.config = LoRATrainingConfig(max_seq_length=64)
+        trainer.tokenizer = _UnsupportedOffsetsTokenizer()
+
+        with pytest.raises(ValueError, match="requires a fast tokenizer"):
+            trainer.prepare_dataset([{"input": "question", "output": "answer"}])
+
+
+class _BoundarySpanningTokenizer:
+    pad_token = "<pad>"
+    eos_token = "<eos>"
+
+    def apply_chat_template(self, messages, *, tokenize, add_generation_prompt):
+        prompt = f"USER:{messages[0]['content']}\\nASSISTANT:"
+        if len(messages) == 1 or add_generation_prompt:
+            return prompt
+        return prompt + messages[1]["content"] + self.eos_token
+
+    def __call__(
+        self, text, *, truncation, max_length, padding=None,
+        return_tensors=None, return_offsets_mapping=False,
+    ):
+        import torch
+
+        boundary = len(f"USER:question\\nASSISTANT:")
+        offsets = [(index, index + 1) for index in range(boundary - 1)]
+        offsets.append((boundary - 1, boundary + 1))
+        offsets.extend(
+            (index, index + 1) for index in range(boundary + 1, len(text))
+        )
+        offsets = offsets[:max_length]
+        ids = list(range(1, len(offsets) + 1))
+        mask = [1] * len(ids)
+        if padding == "max_length":
+            pad = max_length - len(ids)
+            ids += [0] * pad
+            mask += [0] * pad
+            offsets += [(0, 0)] * pad
+        result = {
+            "input_ids": torch.tensor([ids], dtype=torch.long),
+            "attention_mask": torch.tensor([mask], dtype=torch.long),
+        }
+        if return_offsets_mapping:
+            result["offset_mapping"] = torch.tensor([offsets], dtype=torch.long)
+        return result
+
+
+class _UnsupportedOffsetsTokenizer(_CharacterTokenizer):
+    def __call__(self, *args, **kwargs):
+        raise NotImplementedError("offset mapping is unavailable")
+
 
 class _CharacterTokenizer:
     pad_token = "<pad>"
