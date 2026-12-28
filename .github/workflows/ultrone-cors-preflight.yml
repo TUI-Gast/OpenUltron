@@ -1,0 +1,45 @@
+name: Ultrone preview CORS preflight
+
+on:
+  push:
+    branches:
+      - rename-ultrone-branding
+    paths:
+      - ".github/workflows/ultrone-cors-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cors-preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send browser-equivalent OPTIONS preflight to preview Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="https://ultrone-bio7smgsa-tui-gast.vercel.app"
+          url="https://25d56781-ronja-ai-gateway.qurix-ai.workers.dev/v1/chat/completions"
+          headers="$(mktemp)"
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --request OPTIONS "$url" \
+            --header "Origin: $origin" \
+            --header "Access-Control-Request-Method: POST" \
+            --header "Access-Control-Request-Headers: content-type,authorization,x-ultron-owner,x-ultron-phone" \
+            --dump-header "$headers" --output "$body" --write-out '%{http_code}')"
+          echo "HTTP status: $status"
+          echo "Response headers:"
+          cat "$headers"
+          echo "Response body:"
+          cat "$body"
+          test "$status" = "204"
+          allow_origin="$(grep -i '^access-control-allow-origin:' "$headers" | tail -n1 | cut -d: -f2- | tr -d '\r' | xargs)"
+          allow_methods="$(grep -i '^access-control-allow-methods:' "$headers" | tail -n1 | cut -d: -f2- | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+          allow_headers="$(grep -i '^access-control-allow-headers:' "$headers" | tail -n1 | cut -d: -f2- | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+          test "$allow_origin" = "$origin"
+          echo "$allow_methods" | grep -q 'post'
+          for h in content-type authorization x-ultron-owner x-ultron-phone; do
+            echo "$allow_headers" | grep -q "$h"
+          done
+          echo "PASS: preview origin, POST method, and all requested headers are allowed."

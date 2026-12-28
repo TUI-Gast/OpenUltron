@@ -9,6 +9,7 @@ dataclass works without any optional deps; :class:`LoRATrainer` raises
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -174,17 +175,34 @@ class LoRATrainer:
                 padding="max_length",
                 return_tensors="pt",
             )
-            dataset.append(
-                {
-                    "input_ids": encoding["input_ids"].squeeze(0),
-                    "attention_mask": encoding["attention_mask"].squeeze(0),
-                    "text": text,
-                }
+            input_ids = encoding["input_ids"].squeeze(0)
+            attention_mask = encoding["attention_mask"].squeeze(0)
+            labels = input_ids.clone()
+            prompt_encoding = self.tokenizer(
+                self._format_prompt(pair), truncation=True,
+                max_length=self.config.max_seq_length, return_tensors="pt",
             )
+            prompt_length = min(int(prompt_encoding["input_ids"].shape[-1]), int(labels.shape[-1]))
+            labels[:prompt_length] = -100
+            labels[attention_mask == 0] = -100
+            if not bool((labels != -100).any()):
+                raise ValueError(
+                    "An SFT example has no assistant tokens after truncation; "
+                    "increase max_seq_length or shorten the prompt."
+                )
+            dataset.append({
+                "input_ids": input_ids,
+                "attention_mask": attention_mask,
+                "labels": labels,
+                "text": text,
+            })
 
         return dataset
 
-    def train(self, pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def train(
+        self, pairs: List[Dict[str, Any]], *,
+        validation_pairs: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
         """Run LoRA fine-tuning on the given SFT pairs.
 
         Parameters
@@ -202,7 +220,9 @@ class LoRATrainer:
         if not pairs:
             return {"status": "skipped", "reason": "no training data"}
 
+        started_at = time.perf_counter()
         dataset = self.prepare_dataset(pairs)
+        validation_dataset = self.prepare_dataset(validation_pairs) if validation_pairs else []
         self._load_model()
         self._apply_lora()
 
@@ -212,6 +232,19 @@ class LoRATrainer:
             weight_decay=self.config.weight_decay,
         )
 
+        steps_per_epoch = (len(dataset) + self.config.batch_size - 1) // self.config.batch_size
+        total_schedule_steps = steps_per_epoch * self.config.num_epochs
+        warmup_steps = int(total_schedule_steps * self.config.warmup_ratio)
+
+        def lr_schedule(step: int) -> float:
+            if warmup_steps and step < warmup_steps:
+                return float(step + 1) / float(warmup_steps)
+            decay_steps = max(1, total_schedule_steps - warmup_steps)
+            return max(0.0, float(total_schedule_steps - step) / float(decay_steps))
+
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_schedule)
+
+        baseline_validation_loss = self._evaluate(validation_dataset) if validation_dataset else None
         total_steps = 0
         cumulative_loss = 0.0
         num_loss_steps = 0
@@ -219,7 +252,7 @@ class LoRATrainer:
         self.model.train()
 
         for epoch in range(self.config.num_epochs):
-            epoch_loss = self._train_epoch(dataset, optimizer)
+            epoch_loss = self._train_epoch(dataset, optimizer, scheduler=scheduler)
             steps_in_epoch = max(
                 1, (len(dataset) + self.config.batch_size - 1) // self.config.batch_size
             )
@@ -238,6 +271,7 @@ class LoRATrainer:
                 self._save_adapter(epoch + 1)
 
         avg_loss = cumulative_loss / num_loss_steps if num_loss_steps else 0.0
+        validation_loss = self._evaluate(validation_dataset) if validation_dataset else None
         adapter_path = str(Path(self.config.output_dir) / "final")
         self._save_adapter_to(adapter_path)
 
@@ -248,6 +282,11 @@ class LoRATrainer:
             "avg_loss": avg_loss,
             "adapter_path": adapter_path,
             "training_samples": len(pairs),
+            "validation_samples": len(validation_pairs or []),
+            "baseline_validation_loss": baseline_validation_loss,
+            "validation_loss": validation_loss,
+            "elapsed_seconds": round(time.perf_counter() - started_at, 3),
+            "final_learning_rate": optimizer.param_groups[0]["lr"],
         }
 
     # -- Internal helpers ----------------------------------------------------
@@ -335,14 +374,24 @@ class LoRATrainer:
             self.config.target_modules,
         )
 
+    def _format_prompt(self, pair: Dict[str, Any]) -> str:
+        """Format the user turn and assistant generation prefix."""
+        user_input = str(pair.get("input", ""))
+        if self.tokenizer is not None and hasattr(self.tokenizer, "apply_chat_template"):
+            try:
+                return self.tokenizer.apply_chat_template(
+                    [{"role": "user", "content": user_input}],
+                    tokenize=False, add_generation_prompt=True,
+                )
+            except Exception as exc:
+                logger.debug("Prompt chat template failed, using manual format: %s", exc)
+        return f"<|user|>\n{user_input}\n<|assistant|>\n"
+
     def _format_pair(self, pair: Dict[str, Any]) -> str:
         """Format an SFT pair as a chat-style training string."""
-        user_input = pair.get("input", "")
-        assistant_output = pair.get("output", "")
-
-        if self.tokenizer is not None and hasattr(
-            self.tokenizer, "apply_chat_template"
-        ):
+        user_input = str(pair.get("input", ""))
+        assistant_output = str(pair.get("output", ""))
+        if self.tokenizer is not None and hasattr(self.tokenizer, "apply_chat_template"):
             try:
                 messages = [
                     {"role": "user", "content": user_input},
@@ -353,16 +402,15 @@ class LoRATrainer:
                 )
             except Exception as exc:
                 logger.debug("Auto chat template failed, using manual format: %s", exc)
-
-        eos = ""
-        if self.tokenizer is not None:
-            eos = getattr(self.tokenizer, "eos_token", "") or ""
-        return f"<|user|>\n{user_input}\n<|assistant|>\n{assistant_output}{eos}"
+        eos = getattr(self.tokenizer, "eos_token", "") if self.tokenizer is not None else ""
+        return f"<|user|>\n{user_input}\n<|assistant|>\n{assistant_output}{eos or ''}"
 
     def _train_epoch(
         self,
         dataset: List[Dict[str, Any]],
         optimizer: Any,
+        *,
+        scheduler: Any = None,
     ) -> float:
         """Train one epoch over the dataset.  Returns average loss."""
         total_loss = 0.0
@@ -371,6 +419,8 @@ class LoRATrainer:
         for i in range(0, len(dataset), self.config.batch_size):
             batch_items = dataset[i : i + self.config.batch_size]
             loss = self._train_step(batch_items, optimizer)
+            if scheduler is not None:
+                scheduler.step()
             total_loss += loss
             num_batches += 1
 
@@ -391,17 +441,18 @@ class LoRATrainer:
 
         # Exclude padding positions from the loss (-100 is the
         # cross-entropy ignore_index; pad_token == eos_token here).
-        labels = input_ids.clone()
+        labels = torch.stack(
+            [item.get("labels", item["input_ids"].clone()) for item in batch_items]
+        ).to(self.device)
         labels[attention_mask == 0] = -100
 
+        optimizer.zero_grad()
         outputs = self.model(
             input_ids=input_ids,
             attention_mask=attention_mask,
             labels=labels,
         )
         loss = outputs.loss
-
-        optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(
             self.model.parameters(), self.config.max_grad_norm
@@ -409,6 +460,43 @@ class LoRATrainer:
         optimizer.step()
 
         return loss.item()
+
+    def _evaluate(self, dataset: List[Dict[str, Any]]) -> float:
+        """Return token-weighted mean loss without updating model weights."""
+        if not dataset:
+            return 0.0
+        was_training = self.model.training
+        self.model.eval()
+        weighted_loss = 0.0
+        token_count = 0
+        try:
+            with torch.no_grad():
+                for i in range(0, len(dataset), self.config.batch_size):
+                    batch_items = dataset[i : i + self.config.batch_size]
+                    input_ids = torch.stack(
+                        [item["input_ids"] for item in batch_items]
+                    ).to(self.device)
+                    attention_mask = torch.stack(
+                        [item["attention_mask"] for item in batch_items]
+                    ).to(self.device)
+                    labels = torch.stack(
+                        [item.get("labels", item["input_ids"]) for item in batch_items]
+                    ).to(self.device)
+                    labels[attention_mask == 0] = -100
+                    valid_tokens = int((labels[:, 1:] != -100).sum().item())
+                    if not valid_tokens:
+                        continue
+                    outputs = self.model(
+                        input_ids=input_ids,
+                        attention_mask=attention_mask,
+                        labels=labels,
+                    )
+                    weighted_loss += float(outputs.loss.item()) * valid_tokens
+                    token_count += valid_tokens
+        finally:
+            if was_training:
+                self.model.train()
+        return weighted_loss / token_count if token_count else 0.0
 
     def _save_adapter(self, epoch: int) -> None:
         """Save adapter checkpoint for the given epoch."""

@@ -49,7 +49,10 @@ class SFTTrainer:
         pairs = self._mine_pairs(trace_store)
         return self.train_on_pairs(pairs)
 
-    def train_on_pairs(self, pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def train_on_pairs(
+        self, pairs: List[Dict[str, Any]], *,
+        validation_pairs: List[Dict[str, Any]] | None = None,
+    ) -> Dict[str, Any]:
         """Train on pre-extracted SFT pairs.
 
         Parameters
@@ -71,7 +74,7 @@ class SFTTrainer:
             }
 
         if self.config.use_lora:
-            return self._train_lora(pairs)
+            return self._train_lora(pairs, validation_pairs=validation_pairs)
 
         return self._train_full(pairs)
 
@@ -83,7 +86,10 @@ class SFTTrainer:
         agent_filter = self.config.agent_filter or None
         return miner.extract_sft_pairs(agent=agent_filter)
 
-    def _train_lora(self, pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def _train_lora(
+        self, pairs: List[Dict[str, Any]], *,
+        validation_pairs: List[Dict[str, Any]] | None = None,
+    ) -> Dict[str, Any]:
         """Train using LoRA via the existing LoRATrainer."""
         try:
             from ultron.learning.training.lora import (
@@ -116,7 +122,7 @@ class SFTTrainer:
 
         try:
             trainer = LoRATrainer(lora_config, model_name=self.config.model_name)
-            return trainer.train(pairs)
+            return trainer.train(pairs, validation_pairs=validation_pairs)
         except Exception as exc:
             logger.warning("SFT LoRA training failed: %s", exc)
             return {"status": "error", "reason": str(exc)}
