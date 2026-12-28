@@ -13,6 +13,7 @@ on:
     paths:
       - "src/ultron/ronja_brain/**"
       - "tests/learning/test_ronja_brain.py"
+      - "scripts/ronja_brain_experiment.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
 
