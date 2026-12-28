@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canonicalBrowserModelId, extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listOllamaModels } from './local-models';
+import { canonicalBrowserModelId, extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listBrowserModels, listOllamaModels } from './local-models';
 
 describe('browser model output recovery', () => {
   it('extracts the assistant turn from Transformers.js chat output', () => {
@@ -41,6 +41,28 @@ describe('local model provider registry', () => {
       .toBe('browser:onnx-community/SmolLM2-360M-ONNX');
     expect(canonicalBrowserModelId('browser:onnx-community/SmolLM2-360M-ONNX'))
       .toBe('browser:onnx-community/SmolLM2-360M-ONNX');
+  });
+
+  it('migrates a saved legacy browser registration and deduplicates it', () => {
+    const values = new Map<string, string>([[
+      'ronja-browser-models-v1',
+      JSON.stringify([
+        'onnx-community/SmolLM2-360M-Instruct',
+        'onnx-community/SmolLM2-360M-ONNX',
+      ]),
+    ]]);
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    };
+    vi.stubGlobal('localStorage', storage);
+
+    expect(listBrowserModels().map((model) => model.id)).toEqual([
+      'browser:onnx-community/SmolLM2-360M-ONNX',
+    ]);
+    expect(JSON.parse(values.get('ronja-browser-models-v1') || '[]')).toEqual([
+      'onnx-community/SmolLM2-360M-ONNX',
+    ]);
   });
 
   it('recognizes only the two local provider prefixes', () => {
