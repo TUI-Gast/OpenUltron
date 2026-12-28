@@ -32,14 +32,17 @@ def score_examples(model, pairs, tokenizer, max_new_tokens=8):
         input_ids = torch.tensor([full_ids[:-1]], dtype=torch.long)
         targets = torch.tensor([full_ids[1:]], dtype=torch.long)
         answer_start = len(prompt_ids) - 1
-        targets[:, :answer_start] = -100
+        leading_space_bytes = len(expected) - len(expected.lstrip())
+        content_target_index = len(prompt_ids) + leading_space_bytes
+        content_logit_index = content_target_index - 1
+        targets[:, :content_logit_index] = -100
 
         with torch.no_grad():
-            logits, answer_loss = model(input_ids, targets)
-            first_logits = logits[0, answer_start]
-            first_target = full_ids[len(prompt_ids)]
-            first_rank = int((first_logits > first_logits[first_target]).sum().item()) + 1
-            top_values, top_ids = torch.softmax(first_logits, dim=-1).topk(5)
+            logits, content_loss = model(input_ids, targets)
+            content_logits = logits[0, content_logit_index]
+            content_target = full_ids[content_target_index]
+            content_rank = int((content_logits > content_logits[content_target]).sum().item()) + 1
+            top_values, top_ids = torch.softmax(content_logits, dim=-1).topk(5)
             generated_ids = model.generate(
                 torch.tensor([prompt_ids], dtype=torch.long),
                 max_new_tokens=max_new_tokens,
@@ -52,9 +55,9 @@ def score_examples(model, pairs, tokenizer, max_new_tokens=8):
             "expected_answer": expected,
             "generated_continuation": generated,
             "exact_answer_match": generated_first_line.strip() == expected.strip(),
-            "answer_only_cross_entropy": float(answer_loss.item()),
-            "first_answer_byte_rank": first_rank,
-            "first_answer_byte_top5": [
+            "answer_content_cross_entropy": float(content_loss.item()),
+            "first_non_space_answer_byte_rank": content_rank,
+            "first_non_space_answer_byte_top5": [
                 {"byte": tokenizer.decode([int(token_id)]), "probability": float(probability)}
                 for token_id, probability in zip(top_ids, top_values)
             ],
@@ -111,10 +114,10 @@ def main() -> None:
                 / baseline_validation_loss * 100
             ),
             "baseline_held_out_answer_only_loss": sum(
-                row["answer_only_cross_entropy"] for row in baseline_held_out
+                row["answer_content_cross_entropy"] for row in baseline_held_out
             ) / len(baseline_held_out),
             "trained_held_out_answer_only_loss": sum(
-                row["answer_only_cross_entropy"] for row in trained_held_out
+                row["answer_content_cross_entropy"] for row in trained_held_out
             ) / len(trained_held_out),
             "trained_held_out_exact_matches": sum(
                 row["exact_answer_match"] for row in trained_held_out
@@ -129,7 +132,7 @@ def main() -> None:
             "interpretation": (
                 "The held-out rows are now completely excluded from training. "
                 "Internal byte-level loss is not a measure of answer correctness. "
-                "Answer-only loss, first-byte rank, and exact generated matches are "
+                "Answer-content loss, first non-space byte rank, and exact generated matches are "
                 "reported separately. The held-out operands are outside the training "
                 "operand range, so this is an out-of-distribution diagnostic, not a "
                 "fair test of learned arithmetic. No assistant competence is implied."
