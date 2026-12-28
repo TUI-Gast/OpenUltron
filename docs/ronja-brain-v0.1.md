@@ -24,7 +24,7 @@ python -m pip install -e '.[ronja-brain]'
 Prepare a legally usable, clean UTF-8 text file. Begin with a small educational corpus for pipeline verification; it will not produce a capable assistant.
 
 ```bash
-python -m ultron.learning.ronja_brain.trainer --data ./data/train.txt --steps 200 --device auto
+python -m ultron.ronja_brain.trainer --data ./data/train.txt --steps 200 --device auto
 ```
 
 Artifacts are written to `artifacts/ronja-brain-v0.1/`. Keep datasets and generated checkpoints out of Git unless there is a specific reason to version them.
@@ -32,7 +32,7 @@ Artifacts are written to `artifacts/ronja-brain-v0.1/`. Keep datasets and genera
 ## Evaluate
 
 ```bash
-python -m ultron.learning.ronja_brain.evaluate --checkpoint artifacts/ronja-brain-v0.1/ronja-brain-v0.1.pt --prompt "Ronja" --tokens 40
+python -m ultron.ronja_brain.evaluate --checkpoint artifacts/ronja-brain-v0.1/ronja-brain-v0.1.pt --prompt "Ronja" --tokens 40
 ```
 
 The generated text is only a smoke test. A falling training loss does not establish general intelligence or useful instruction following. Before any product integration, use held-out validation data, compare against a random/untrained baseline, check for overfitting and memorization, and run a separately authored quality/safety evaluation suite.
