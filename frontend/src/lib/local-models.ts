@@ -40,7 +40,7 @@ const BROWSER_CATALOGUE = [
 type ProviderSettings = { ollamaUrl: string };
 type Progress = (event: { status?: string; progress?: number; file?: string }) => void;
 type ChatMessage = { role: string; content: string };
-type TransformersPipeline = ((messages: ChatMessage[], options: Record<string, unknown>) => Promise<any>) & {
+type TransformersPipeline = ((input: ChatMessage[] | string, options: Record<string, unknown>) => Promise<any>) & {
   tokenizer: any;
   dispose?: () => Promise<void>;
 };
