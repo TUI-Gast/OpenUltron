@@ -74,7 +74,7 @@ def main() -> None:
                 train_rows,
                 validation_rows,
                 str(Path(tmp) / label),
-                steps=400,
+                steps=2000,
                 batch_size=8,
                 learning_rate=3e-4,
                 seed=42,
@@ -87,14 +87,18 @@ def main() -> None:
                 model, response_validation, torch.device("cpu")
             )
             generated = score_generation(model, validation_rows, tokenizer)
+            train_generated = score_generation(model, train_rows, tokenizer)
             results[label] = {
                 "objective": label,
                 "train_records": len(train_rows),
                 "validation_records": len(validation_rows),
-                "training_steps": 400,
+                "training_steps": 2000,
                 "response_only_validation_loss": response_loss,
                 "validation_exact_matches": sum(row["exact_match"] for row in generated),
                 "validation_exact_match_count": len(generated),
+                "training_exact_matches": sum(row["exact_match"] for row in train_generated),
+                "training_exact_match_count": len(train_generated),
+                "training_examples": train_generated,
                 "validation_examples": generated,
                 "final_training_loss": run["history"][-1]["train_loss"],
             }
