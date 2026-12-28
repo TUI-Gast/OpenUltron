@@ -123,3 +123,79 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def train_prompt_response(
+    train_examples: list[dict[str, str]],
+    validation_examples: list[dict[str, str]],
+    output_dir: str,
+    *,
+    steps: int = 200,
+    batch_size: int = 8,
+    learning_rate: float = 3e-4,
+    seed: int = 42,
+    config: BrainConfig | None = None,
+    mask_prompt: bool = True,
+) -> dict:
+    """Train on independent prompt/response records with a selectable loss mask."""
+    from .data import PromptResponseDataset
+
+    if steps < 1 or batch_size < 1 or learning_rate <= 0:
+        raise ValueError("steps, batch_size, and learning_rate must be positive")
+    random.seed(seed)
+    torch.manual_seed(seed)
+    config = config or BrainConfig()
+    tokenizer = ByteTokenizer()
+    train_set = PromptResponseDataset(
+        train_examples, tokenizer, config.block_size, mask_prompt=mask_prompt
+    )
+    val_set = PromptResponseDataset(
+        validation_examples, tokenizer, config.block_size, mask_prompt=mask_prompt
+    )
+    train_loader = DataLoader(train_set, batch_size=batch_size, shuffle=True)
+    val_loader = DataLoader(val_set, batch_size=batch_size)
+    model = RonjaGPT(config)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
+    history: list[dict] = []
+    iterator = iter(train_loader)
+    for step in range(1, steps + 1):
+        try:
+            x, y = next(iterator)
+        except StopIteration:
+            iterator = iter(train_loader)
+            x, y = next(iterator)
+        model.train()
+        _, loss = model(x, y)
+        if loss is None or not torch.isfinite(loss):
+            raise RuntimeError("model returned an invalid training loss")
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        if step == 1 or step % max(1, steps // 10) == 0 or step == steps:
+            val_loss = evaluate_loss(model, val_loader, torch.device("cpu"))
+            history.append({
+                "step": step,
+                "train_loss": float(loss.item()),
+                "validation_loss": val_loss,
+            })
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = output / "ronja-brain-v0.2.pt"
+    torch.save({
+        "format_version": 2,
+        "model_config": config.to_dict(),
+        "model_state_dict": model.state_dict(),
+        "training": {
+            "steps": steps, "seed": seed, "learning_rate": learning_rate,
+            "batch_size": batch_size, "initialization": "random",
+            "objective": "response_only" if mask_prompt else "all_tokens",
+            "train_examples": len(train_examples),
+            "validation_examples": len(validation_examples),
+            "history": history,
+        },
+    }, checkpoint_path)
+    (output / "training-metrics.json").write_text(
+        json.dumps(history, indent=2), encoding="utf-8"
+    )
+    return {"checkpoint": str(checkpoint_path), "history": history, "model": model}
