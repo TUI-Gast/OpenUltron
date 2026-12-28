@@ -113,10 +113,10 @@ def main() -> None:
                 (trained_validation_loss - baseline_validation_loss)
                 / baseline_validation_loss * 100
             ),
-            "baseline_held_out_answer_only_loss": sum(
+            "baseline_held_out_answer_content_loss": sum(
                 row["answer_content_cross_entropy"] for row in baseline_held_out
             ) / len(baseline_held_out),
-            "trained_held_out_answer_only_loss": sum(
+            "trained_held_out_answer_content_loss": sum(
                 row["answer_content_cross_entropy"] for row in trained_held_out
             ) / len(trained_held_out),
             "trained_held_out_exact_matches": sum(
