@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listOllamaModels } from './local-models';
+import { canonicalBrowserModelId, extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listOllamaModels } from './local-models';
 
 describe('browser model output recovery', () => {
   it('extracts the assistant turn from Transformers.js chat output', () => {
@@ -34,6 +34,15 @@ describe('browser model output recovery', () => {
 });
 
 describe('local model provider registry', () => {
+  it('migrates the retired SmolLM2 repository ID to the ONNX repository', () => {
+    expect(canonicalBrowserModelId('onnx-community/SmolLM2-360M-Instruct'))
+      .toBe('onnx-community/SmolLM2-360M-ONNX');
+    expect(canonicalBrowserModelId('browser:onnx-community/SmolLM2-360M-Instruct'))
+      .toBe('browser:onnx-community/SmolLM2-360M-ONNX');
+    expect(canonicalBrowserModelId('browser:onnx-community/SmolLM2-360M-ONNX'))
+      .toBe('browser:onnx-community/SmolLM2-360M-ONNX');
+  });
+
   it('recognizes only the two local provider prefixes', () => {
     expect(isLocalModelId('ollama:qwen2.5:0.5b')).toBe(true);
     expect(isLocalModelId('browser:onnx-community/SmolLM2-360M-ONNX')).toBe(true);
