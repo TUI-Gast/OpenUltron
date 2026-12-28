@@ -44,3 +44,29 @@ This byte tokenizer is intentionally simple and inefficient; multilingual charac
 ## Integration gate
 
 Do not route production chat traffic to this model. Integration remains blocked until repeatable training runs, held-out evaluations, checkpoint provenance, and acceptable quality/safety results are documented and reviewed.
+
+
+## V0.2 answer-focused data pipeline
+
+V0.2 adds structured JSONL records. Each line is one independent example:
+
+```json
+{"prompt":"Question: What is 2 plus 3? Answer:","response":" 5.\\n"}
+{"prompt":"Question: What is 4 plus 1? Answer:","response":" 5.\\n"}
+```
+
+Train using complete-record train/validation splits and response-only loss:
+
+```bash
+python -m ultron.ronja_brain.train_v02 --data ./data/examples.jsonl --objective response-only --steps 400
+```
+
+Use `--objective all-tokens` for the controlled baseline. The V0.2 comparison runs both objectives with the same model configuration, record split, seed, optimizer, batch size, and number of steps:
+
+```bash
+python scripts/ronja_brain_v0_2_comparison.py
+```
+
+The report compares response-only validation loss and exact generated answers. Prompt bytes are masked from the training loss in response-only mode; the first response byte is still predicted from the final prompt byte. Each record is kept intact during splitting, and overlong records are rejected rather than silently truncated.
+
+This remains a small synthetic pipeline experiment. Passing CI means the implementation and experiment execute correctly; it does not establish useful assistant capability. Do not increase model size or connect production chat until repeated, diverse held-out evaluations show reliable answer quality and safety.
