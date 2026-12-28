@@ -15,8 +15,8 @@ This is an experimental, standalone decoder-only Transformer initialized from ra
 Use Python 3.11–3.13 in a development environment with PyTorch installed:
 
 ```bash
-python -m pip install torch pytest
-python -m pip install -e .
+python -m pip install pytest
+python -m pip install -e '.[ronja-brain]'
 ```
 
 ## Train
