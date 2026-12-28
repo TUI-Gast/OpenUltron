@@ -103,7 +103,7 @@ def main() -> None:
 
         # Separate generation-path sanity check: can this same tiny architecture
         # learn and reproduce one repeated continuation when given enough updates?
-        sanity_text = "Question: say hello. Answer: hello!\\n" * 80
+        sanity_text = "Question: say hello. Answer: hello!\n" * 80
         sanity_path = Path(tmp) / "generation-sanity.txt"
         sanity_path.write_text(sanity_text, encoding="utf-8")
         sanity_training = train(
@@ -113,7 +113,7 @@ def main() -> None:
         )
         sanity_model, _ = load_checkpoint(sanity_training["checkpoint"])
         sanity_prompt = "Question: say hello. Answer:"
-        sanity_expected = " hello!\\n"
+        sanity_expected = " hello!\n"
         sanity_ids = tokenizer.encode(sanity_prompt)
         sanity_output = sanity_model.generate(
             torch.tensor([sanity_ids], dtype=torch.long), max_new_tokens=8
