@@ -63,6 +63,7 @@ class TestAuthMiddleware:
                 "/v1/models", headers={"X-Ultron-Phone": "wrong"}
             )
         assert resp.status_code == 401
+
     def test_rejects_wrong_key(self, client):
         resp = client.get(
             "/v1/models",
