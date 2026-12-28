@@ -69,7 +69,7 @@ def main() -> None:
     train_pairs = [(i, (i * 3) % 17 + 1) for i in range(1, 55)]
     held_out_pairs = [(91, 8), (73, 19), (64, 27), (88, 6), (57, 34), (96, 3)]
     train_text = "".join(
-        f"Question: What is {a} plus {b}? Answer: {a + b}.\\n"
+        f"Question: What is {a} plus {b}? Answer: {a + b}.\n"
         for a, b in train_pairs
     )
 
