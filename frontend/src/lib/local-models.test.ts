@@ -43,11 +43,13 @@ describe('browser model output recovery', () => {
 describe('local model provider registry', () => {
   it('migrates the retired SmolLM2 repository ID to the ONNX repository', () => {
     expect(canonicalBrowserModelId('onnx-community/SmolLM2-360M-Instruct'))
-      .toBe('PengZhang424242/SmolLM2-360M-Instruct-ONNX');
+      .toBe('onnx-community/SmolLM2-360M-Instruct-ONNX');
     expect(canonicalBrowserModelId('onnx-community/SmolLM2-360M-ONNX'))
-      .toBe('PengZhang424242/SmolLM2-360M-Instruct-ONNX');
+      .toBe('onnx-community/SmolLM2-360M-Instruct-ONNX');
+    expect(canonicalBrowserModelId('PengZhang424242/SmolLM2-360M-Instruct-ONNX'))
+      .toBe('onnx-community/SmolLM2-360M-Instruct-ONNX');
     expect(canonicalBrowserModelId('browser:onnx-community/SmolLM2-360M-ONNX'))
-      .toBe('browser:PengZhang424242/SmolLM2-360M-Instruct-ONNX');
+      .toBe('browser:onnx-community/SmolLM2-360M-Instruct-ONNX');
   });
 
   it('migrates a saved legacy browser registration and deduplicates it', () => {
@@ -65,16 +67,16 @@ describe('local model provider registry', () => {
     vi.stubGlobal('localStorage', storage);
 
     expect(listBrowserModels().map((model) => model.id)).toEqual([
-      'browser:PengZhang424242/SmolLM2-360M-Instruct-ONNX',
+      'browser:onnx-community/SmolLM2-360M-Instruct-ONNX',
     ]);
     expect(JSON.parse(values.get('ronja-browser-models-v1') || '[]')).toEqual([
-      'PengZhang424242/SmolLM2-360M-Instruct-ONNX',
+      'onnx-community/SmolLM2-360M-Instruct-ONNX',
     ]);
   });
 
   it('recognizes only the two local provider prefixes', () => {
     expect(isLocalModelId('ollama:qwen2.5:0.5b')).toBe(true);
-    expect(isLocalModelId('browser:PengZhang424242/SmolLM2-360M-Instruct-ONNX')).toBe(true);
+    expect(isLocalModelId('browser:onnx-community/SmolLM2-360M-Instruct-ONNX')).toBe(true);
     expect(isLocalModelId('gemini-2.5-flash')).toBe(false);
     expect(isLocalModelId('default')).toBe(false);
   });
@@ -123,6 +125,6 @@ describe('browser runtime capability detection', () => {
     expect(capabilities.wasm).toBe(true);
     expect(capabilities.supported).toBe(true);
     expect(['webgpu', 'wasm']).toContain(capabilities.preferredDevice);
-    expect(getAutomaticBrowserModel()?.id).toBe('browser:PengZhang424242/SmolLM2-360M-Instruct-ONNX');
+    expect(getAutomaticBrowserModel()?.id).toBe('browser:onnx-community/SmolLM2-360M-Instruct-ONNX');
   });
 });
