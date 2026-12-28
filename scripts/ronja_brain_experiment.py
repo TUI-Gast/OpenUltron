@@ -101,6 +101,26 @@ def main() -> None:
         trained_held_out = score_examples(trained, held_out_pairs, tokenizer)
         trained_seen_examples = score_examples(trained, train_pairs[:6], tokenizer)
 
+        # Separate generation-path sanity check: can this same tiny architecture
+        # learn and reproduce one repeated continuation when given enough updates?
+        sanity_text = "Question: say hello. Answer: hello!\\n" * 80
+        sanity_path = Path(tmp) / "generation-sanity.txt"
+        sanity_path.write_text(sanity_text, encoding="utf-8")
+        sanity_training = train(
+            str(sanity_path), str(Path(tmp) / "sanity-checkpoint"),
+            steps=1000, batch_size=8, learning_rate=3e-4,
+            seed=42, device_name="cpu", config=config,
+        )
+        sanity_model, _ = load_checkpoint(sanity_training["checkpoint"])
+        sanity_prompt = "Question: say hello. Answer:"
+        sanity_expected = " hello!\\n"
+        sanity_ids = tokenizer.encode(sanity_prompt)
+        sanity_output = sanity_model.generate(
+            torch.tensor([sanity_ids], dtype=torch.long), max_new_tokens=8
+        )[0].tolist()
+        sanity_generated = tokenizer.decode(sanity_output)[len(sanity_prompt):]
+        sanity_match = sanity_generated == sanity_expected
+
         report = {
             "experiment": "generation diagnostic; synthetic arithmetic strings; CPU; seed 42",
             "training_steps": metadata["steps"],
@@ -125,6 +145,14 @@ def main() -> None:
             "trained_seen_example_exact_matches": sum(
                 row["exact_answer_match"] for row in trained_seen_examples
             ),
+            "generation_pipeline_sanity": {
+                "training_steps": 1000,
+                "training_examples": 80,
+                "prompt": sanity_prompt,
+                "expected_continuation": sanity_expected,
+                "generated_continuation": sanity_generated,
+                "exact_match": sanity_match,
+            },
             "held_out_is_out_of_training_operand_range": True,
             "baseline_held_out_details": baseline_held_out,
             "trained_held_out_details": trained_held_out,
@@ -144,6 +172,8 @@ def main() -> None:
         print(json.dumps(report, indent=2))
         if not torch.isfinite(torch.tensor(trained_validation_loss)):
             raise RuntimeError("trained validation loss is not finite")
+        if not sanity_match:
+            raise RuntimeError("tiny repeated-text generation sanity check failed")
 
 
 if __name__ == "__main__":
