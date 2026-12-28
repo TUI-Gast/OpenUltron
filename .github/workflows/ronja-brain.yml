@@ -1,11 +1,13 @@
-name: Ronja Brain V0.1
+name: Ronja Brain V0.1 and V0.2
 
 on:
   pull_request:
     paths:
       - "src/ultron/ronja_brain/**"
       - "tests/learning/test_ronja_brain.py"
-      - "scripts/ronja_brain_experiment.py"\n      - "scripts/ronja_brain_v0_2_comparison.py"\n      - "src/ultron/ronja_brain/train_v02.py"\n      - "tests/learning/test_ronja_brain_v0_2.py"
+      - "tests/learning/test_ronja_brain_v0_2.py"
+      - "scripts/ronja_brain_experiment.py"
+      - "scripts/ronja_brain_v0_2_comparison.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
   push:
@@ -13,7 +15,9 @@ on:
     paths:
       - "src/ultron/ronja_brain/**"
       - "tests/learning/test_ronja_brain.py"
+      - "tests/learning/test_ronja_brain_v0_2.py"
       - "scripts/ronja_brain_experiment.py"
+      - "scripts/ronja_brain_v0_2_comparison.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
 
@@ -34,11 +38,15 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e . --no-deps
       - name: Run Ronja Brain tests
-        run: python -m pytest -q tests/learning/test_ronja_brain.py
+        run: python -m pytest -q tests/learning/test_ronja_brain.py tests/learning/test_ronja_brain_v0_2.py
       - name: Compare untrained and trained model on held-out examples
         run: python scripts/ronja_brain_experiment.py
-      - name: Upload experiment report
+      - name: Run controlled V0.2 objective comparison
+        run: python scripts/ronja_brain_v0_2_comparison.py
+      - name: Upload experiment reports
         uses: actions/upload-artifact@v4
         with:
-          name: ronja-brain-v0.1-held-out-evaluation
-          path: |\n            artifacts/ronja-brain-experiment/report.json\n            artifacts/ronja-brain-v0.2/comparison.json
+          name: ronja-brain-v0.2-controlled-evaluation
+          path: |
+            artifacts/ronja-brain-experiment/report.json
+            artifacts/ronja-brain-v0.2/comparison.json
