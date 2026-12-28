@@ -235,7 +235,7 @@ export async function pullModel(modelName: string, onProgress?: (progress: numbe
     return;
   }
   if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
-    await localModelManager.download(modelName);
+    await localModelManager.download(modelName, onProgress);
     return;
   }
   // In Tauri, go through the Rust backend directly (avoids CORS / timeout
