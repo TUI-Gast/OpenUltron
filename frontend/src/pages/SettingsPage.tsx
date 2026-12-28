@@ -19,10 +19,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAppStore, type ThemeMode } from '../lib/store';
-import { authHeaders } from '../lib/api';
 import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
 import {
+  authHeaders,
   checkHealth,
+  fetchModels,
   fetchSpeechHealth,
   fetchTtsHealth,
   getMemoryStats,
@@ -42,27 +43,32 @@ import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Deskt
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
 function OllamaModelList() {
-  const [models, setModels] = useState<Array<{ name: string; size: number }>>([]);
+  const [models, setModels] = useState<Array<{ name: string; size?: number }>>([]);
   useEffect(() => {
-    fetch('http://localhost:11434/api/tags')
-      .then(r => r.json())
-      .then(data => setModels((data.models || []).map((m: any) => ({ name: m.name, size: m.size }))))
+    if (isTauri()) {
+      fetch('http://localhost:11434/api/tags')
+        .then(r => r.json())
+        .then(data => setModels((data.models || []).map((m: any) => ({ name: m.name, size: m.size }))))
+        .catch(() => setModels([]));
+      return;
+    }
+    fetchModels()
+      .then(data => setModels(data.map(model => ({ name: model.id }))))
       .catch(() => setModels([]));
   }, []);
-  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No models loaded</span>;
+  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No models available</span>;
   return (
     <div className="flex flex-wrap gap-1">
       {models.map(m => (
         <span key={m.name} className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px]"
           style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>
           <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-success)', display: 'inline-block' }} />
-          {m.name} ({(m.size / 1e9).toFixed(1)} GB)
+          {m.size ? `${m.name} (${(m.size / 1e9).toFixed(1)} GB)` : m.name}
         </span>
       ))}
     </div>
   );
 }
-
 function ApiKeyInput({
   keyName,
   placeholder,
@@ -670,12 +676,18 @@ export function SettingsPage() {
 
           {/* Models */}
           <Section title="Models">
-            <SettingRow label="Local models (Ollama)" description="Models available for local inference">
+            <SettingRow label={isTauri() ? "Local models (Ollama)" : "Server models"} description={isTauri() ? "Models available for local inference" : "Models available on the hosted Gast server"}>
               <OllamaModelList />
             </SettingRow>
-            <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
-              Run <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> in your terminal to add more models
-            </div>
+                        {isTauri() ? (
+              <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
+                Run <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> in your terminal to add more models
+              </div>
+            ) : (
+              <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
+                Local Ollama downloads are unavailable in the hosted browser app. Use a model already configured on the Gast server.
+              </div>
+            )}
             <SettingRow label="Cloud providers" description="Green dot means API key is configured">
               <div className="flex flex-wrap gap-3">
                 <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />

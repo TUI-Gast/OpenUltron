@@ -210,6 +210,13 @@ export async function fetchRecommendedModel(): Promise<{ model: string; reason: 
 }
 
 export async function pullModel(modelName: string): Promise<void> {
+  // Cloud-hosted models are already available from their provider and must never
+  // be sent to the Ollama registry pull endpoint.
+  const cloudPrefixes = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/'];
+  if (cloudPrefixes.some((prefix) => modelName.startsWith(prefix))) return;
+  if (!isTauri() && import.meta.env.PROD) {
+    throw new Error('Local model downloads are unavailable in hosted Gast. Choose a model already configured on the server.');
+  }
   // In Tauri, go through the Rust backend directly (avoids CORS / timeout
   // issues with long model downloads via fetch).
   if (isTauri()) {
