@@ -48,6 +48,26 @@ export function getOllamaUrl(): string {
   return readSettings().ollamaUrl;
 }
 
+export type BrowserRuntimeCapabilities = {
+  secureContext: boolean;
+  webgpu: boolean;
+  wasm: boolean;
+  preferredDevice: 'webgpu' | 'wasm';
+};
+
+/** Report browser capabilities without claiming that every model will fit in memory. */
+export function getBrowserRuntimeCapabilities(): BrowserRuntimeCapabilities {
+  const secureContext = typeof window !== 'undefined' && window.isSecureContext;
+  const webgpu = secureContext && typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const wasm = typeof WebAssembly !== 'undefined';
+  return {
+    secureContext,
+    webgpu,
+    wasm,
+    preferredDevice: webgpu ? 'webgpu' : 'wasm',
+  };
+}
+
 export function saveOllamaUrl(url: string): void {
   const parsed = new URL(url.trim());
   if (!['http:', 'https:'].includes(parsed.protocol)) {
@@ -80,12 +100,22 @@ export function browserModelCatalogue(): Array<{ id: string; size: string; descr
 }
 
 export async function listOllamaModels(): Promise<ModelInfo[]> {
-  const response = await fetch(`${getOllamaUrl()}/api/tags`, {
-    signal: AbortSignal.timeout(8000),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${getOllamaUrl()}/api/tags`, {
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new Error(
+      'Cannot reach Ollama from this browser. Check the Ollama URL, keep Ollama running, and allow this Gast site in OLLAMA_ORIGINS. Browser local-network permissions may also be required.',
+    );
+  }
   if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}`);
   const data = await response.json();
-  return (data.models || []).map((model: { name: string; modified_at?: string }) => ({
+  if (!Array.isArray(data.models)) {
+    throw new Error('Ollama returned an unexpected model-list response.');
+  }
+  return data.models.map((model: { name: string; modified_at?: string }) => ({
     id: `${OLLAMA_MODEL_PREFIX}${model.name}`,
     object: 'model',
     created: model.modified_at ? Math.floor(new Date(model.modified_at).getTime() / 1000) : 0,
@@ -152,12 +182,32 @@ async function loadBrowserPipeline(model: string, onProgress?: Progress): Promis
   const cached = browserPipelines.get(model);
   if (cached) return cached;
   const { pipeline } = await loadTransformersModule();
-  const device = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
-  const generator = await pipeline('text-generation', model, {
+  const capabilities = getBrowserRuntimeCapabilities();
+  const load = (device: 'webgpu' | 'wasm') => pipeline('text-generation', model, {
     device,
     dtype: 'q4',
     progress_callback: onProgress,
-  }) as TransformersPipeline;
+  }) as Promise<TransformersPipeline>;
+
+  let generator: TransformersPipeline;
+  if (capabilities.webgpu) {
+    try {
+      generator = await load('webgpu');
+    } catch (webgpuError) {
+      // WebGPU can be exposed but unavailable for this model/device. Retry
+      // with WASM rather than making the entire browser provider unusable.
+      try {
+        generator = await load('wasm');
+      } catch (wasmError) {
+        const detail = wasmError instanceof Error ? wasmError.message : String(wasmError);
+        throw new Error(`Browser model failed on WebGPU and WASM. ${detail}`);
+      }
+    }
+  } else if (capabilities.wasm) {
+    generator = await load('wasm');
+  } else {
+    throw new Error('This browser does not support WebAssembly inference.');
+  }
   browserPipelines.set(model, generator);
   rememberBrowserModel(model);
   return generator;
