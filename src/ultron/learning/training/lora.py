@@ -185,6 +185,11 @@ class LoRATrainer:
             prompt_length = min(int(prompt_encoding["input_ids"].shape[-1]), int(labels.shape[-1]))
             labels[:prompt_length] = -100
             labels[attention_mask == 0] = -100
+            if not bool((labels != -100).any()):
+                raise ValueError(
+                    "An SFT example has no assistant tokens after truncation; "
+                    "increase max_seq_length or shorten the prompt."
+                )
             dataset.append({
                 "input_ids": input_ids,
                 "attention_mask": attention_mask,
@@ -227,6 +232,18 @@ class LoRATrainer:
             weight_decay=self.config.weight_decay,
         )
 
+        steps_per_epoch = (len(dataset) + self.config.batch_size - 1) // self.config.batch_size
+        total_schedule_steps = steps_per_epoch * self.config.num_epochs
+        warmup_steps = int(total_schedule_steps * self.config.warmup_ratio)
+
+        def lr_schedule(step: int) -> float:
+            if warmup_steps and step < warmup_steps:
+                return float(step + 1) / float(warmup_steps)
+            decay_steps = max(1, total_schedule_steps - warmup_steps)
+            return max(0.0, float(total_schedule_steps - step) / float(decay_steps))
+
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_schedule)
+
         baseline_validation_loss = self._evaluate(validation_dataset) if validation_dataset else None
         total_steps = 0
         cumulative_loss = 0.0
@@ -235,7 +252,7 @@ class LoRATrainer:
         self.model.train()
 
         for epoch in range(self.config.num_epochs):
-            epoch_loss = self._train_epoch(dataset, optimizer)
+            epoch_loss = self._train_epoch(dataset, optimizer, scheduler=scheduler)
             steps_in_epoch = max(
                 1, (len(dataset) + self.config.batch_size - 1) // self.config.batch_size
             )
@@ -269,6 +286,7 @@ class LoRATrainer:
             "baseline_validation_loss": baseline_validation_loss,
             "validation_loss": validation_loss,
             "elapsed_seconds": round(time.perf_counter() - started_at, 3),
+            "final_learning_rate": optimizer.param_groups[0]["lr"],
         }
 
     # -- Internal helpers ----------------------------------------------------
@@ -391,6 +409,8 @@ class LoRATrainer:
         self,
         dataset: List[Dict[str, Any]],
         optimizer: Any,
+        *,
+        scheduler: Any = None,
     ) -> float:
         """Train one epoch over the dataset.  Returns average loss."""
         total_loss = 0.0
@@ -399,6 +419,8 @@ class LoRATrainer:
         for i in range(0, len(dataset), self.config.batch_size):
             batch_items = dataset[i : i + self.config.batch_size]
             loss = self._train_step(batch_items, optimizer)
+            if scheduler is not None:
+                scheduler.step()
             total_loss += loss
             num_batches += 1
 
@@ -419,7 +441,9 @@ class LoRATrainer:
 
         # Exclude padding positions from the loss (-100 is the
         # cross-entropy ignore_index; pad_token == eos_token here).
-        labels = torch.stack([item.get("labels", item["input_ids"].clone()) for item in batch_items]).to(self.device)
+        labels = torch.stack(
+            [item.get("labels", item["input_ids"].clone()) for item in batch_items]
+        ).to(self.device)
         labels[attention_mask == 0] = -100
 
         optimizer.zero_grad()
@@ -449,14 +473,24 @@ class LoRATrainer:
             with torch.no_grad():
                 for i in range(0, len(dataset), self.config.batch_size):
                     batch_items = dataset[i : i + self.config.batch_size]
-                    input_ids = torch.stack([item["input_ids"] for item in batch_items]).to(self.device)
-                    attention_mask = torch.stack([item["attention_mask"] for item in batch_items]).to(self.device)
-                    labels = torch.stack([item.get("labels", item["input_ids"]) for item in batch_items]).to(self.device)
+                    input_ids = torch.stack(
+                        [item["input_ids"] for item in batch_items]
+                    ).to(self.device)
+                    attention_mask = torch.stack(
+                        [item["attention_mask"] for item in batch_items]
+                    ).to(self.device)
+                    labels = torch.stack(
+                        [item.get("labels", item["input_ids"]) for item in batch_items]
+                    ).to(self.device)
                     labels[attention_mask == 0] = -100
                     valid_tokens = int((labels != -100).sum().item())
                     if not valid_tokens:
                         continue
-                    outputs = self.model(input_ids=input_ids, attention_mask=attention_mask, labels=labels)
+                    outputs = self.model(
+                        input_ids=input_ids,
+                        attention_mask=attention_mask,
+                        labels=labels,
+                    )
                     weighted_loss += float(outputs.loss.item()) * valid_tokens
                     token_count += valid_tokens
         finally:
