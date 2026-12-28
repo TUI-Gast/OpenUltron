@@ -239,7 +239,7 @@ function LocalEngineManager() {
                 <button type="button" onClick={() => void installBrowserModel(model.id)} disabled={!!downloadState || !capabilities.wasm}
                   className="text-xs px-2 py-1 rounded cursor-pointer disabled:opacity-40"
                   style={{ color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
-                  {downloading ? 'Preparing…' : model.id === 'onnx-community/SmolLM2-360M-Instruct' ? 'Download now' : 'Download'}
+                  {downloading ? 'Preparing…' : model.id === 'onnx-community/SmolLM2-360M-ONNX' ? 'Download now' : 'Download'}
                 </button>
               )}
             </div>

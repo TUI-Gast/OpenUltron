@@ -12,7 +12,7 @@ export const BROWSER_MODEL_PREFIX = 'browser:';
 const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
 const PROVIDER_SETTINGS_KEY = 'ronja-local-providers-v1';
 const BROWSER_MODELS_KEY = 'ronja-browser-models-v1';
-const DEFAULT_BROWSER_MODEL = 'onnx-community/SmolLM2-360M-Instruct';
+const DEFAULT_BROWSER_MODEL = 'onnx-community/SmolLM2-360M-ONNX';
 const BROWSER_CATALOGUE = [
   {
     id: DEFAULT_BROWSER_MODEL,
@@ -229,6 +229,9 @@ async function loadBrowserPipeline(model: string, onProgress?: Progress): Promis
         generator = await load('wasm');
       } catch (wasmError) {
         const detail = wasmError instanceof Error ? wasmError.message : String(wasmError);
+        if (/unauthorized|\b401\b|\b403\b|\b404\b|not found|access to file/i.test(detail)) {
+          throw new Error(`Gast could not access the model files for ${model} on Hugging Face. The model repository or file path may be incorrect, private, or unavailable. ${detail}`);
+        }
         throw new Error(`Browser model failed on WebGPU and WASM. ${detail}`);
       }
     }

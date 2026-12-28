@@ -31,7 +31,7 @@ describe('local model chat routing', () => {
 
   it.each([
     'ollama:qwen2.5:0.5b',
-    'browser:onnx-community/SmolLM2-360M-Instruct',
+    'browser:onnx-community/SmolLM2-360M-ONNX',
   ])('streams %s through its local provider without calling the hosted API', async (model) => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const request = {

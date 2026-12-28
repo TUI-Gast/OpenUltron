@@ -36,7 +36,7 @@ describe('browser model output recovery', () => {
 describe('local model provider registry', () => {
   it('recognizes only the two local provider prefixes', () => {
     expect(isLocalModelId('ollama:qwen2.5:0.5b')).toBe(true);
-    expect(isLocalModelId('browser:onnx-community/SmolLM2-360M-Instruct')).toBe(true);
+    expect(isLocalModelId('browser:onnx-community/SmolLM2-360M-ONNX')).toBe(true);
     expect(isLocalModelId('gemini-2.5-flash')).toBe(false);
     expect(isLocalModelId('default')).toBe(false);
   });
@@ -85,6 +85,6 @@ describe('browser runtime capability detection', () => {
     expect(capabilities.wasm).toBe(true);
     expect(capabilities.supported).toBe(true);
     expect(['webgpu', 'wasm']).toContain(capabilities.preferredDevice);
-    expect(getAutomaticBrowserModel()?.id).toBe('browser:onnx-community/SmolLM2-360M-Instruct');
+    expect(getAutomaticBrowserModel()?.id).toBe('browser:onnx-community/SmolLM2-360M-ONNX');
   });
 });
