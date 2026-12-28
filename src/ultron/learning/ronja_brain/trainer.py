@@ -8,7 +8,7 @@ import random
 from pathlib import Path
 
 import torch
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader
 
 from .config import BrainConfig
 from .data import TextWindowDataset, load_text
@@ -51,15 +51,16 @@ def train(
     )
     config = config or BrainConfig()
     tokenizer = ByteTokenizer()
-    dataset = TextWindowDataset(load_text(dataset_path), tokenizer, config.block_size)
-    if len(dataset) < 2:
-        train_set, val_set = dataset, dataset
-    else:
-        val_size = max(1, int(len(dataset) * 0.1))
-        train_size = len(dataset) - val_size
-        train_set, val_set = random_split(
-            dataset, [train_size, val_size], generator=torch.Generator().manual_seed(seed)
+    text = load_text(dataset_path)
+    # Split the raw corpus before windowing. Randomly splitting overlapping
+    # windows would leak near-identical passages into validation.
+    split_at = int(len(text) * 0.9)
+    if split_at <= config.block_size or len(text) - split_at <= config.block_size:
+        raise ValueError(
+            "dataset must be longer than 2 * block_size bytes for a separate validation split"
         )
+    train_set = TextWindowDataset(text[:split_at], tokenizer, config.block_size)
+    val_set = TextWindowDataset(text[split_at:], tokenizer, config.block_size)
     train_loader = DataLoader(train_set, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(val_set, batch_size=batch_size)
     model = RonjaGPT(config).to(device)
