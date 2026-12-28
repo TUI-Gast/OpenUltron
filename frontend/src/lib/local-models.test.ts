@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canonicalBrowserModelId, extractBrowserGeneratedText, formatBrowserMessages, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, getAutomaticBrowserModel, listBrowserModels, listOllamaModels } from './local-models';
 
-describe('browser model output recovery', () => {\n  it('formats messages when a model tokenizer has no chat template', () => {\n    expect(formatBrowserMessages([\n      { role: 'system', content: 'Be concise.' },\n      { role: 'user', content: 'Hi' },\n    ])).toBe('System: Be concise.\\n\\nUser: Hi\\n\\nAssistant:');\n  });\n
+describe('browser model output recovery', () => {
+  it('formats messages for a tokenizer without a chat template', () => {
+    expect(formatBrowserMessages([
+      { role: 'system', content: 'Be concise.' },
+      { role: 'user', content: 'Hi' },
+    ])).toBe('System: Be concise.\\n\\nUser: Hi\\n\\nAssistant:');
+  });
+
   it('extracts the assistant turn from Transformers.js chat output', () => {
     expect(extractBrowserGeneratedText([{
       generated_text: [

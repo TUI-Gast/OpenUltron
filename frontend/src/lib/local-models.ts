@@ -355,6 +355,18 @@ export function extractBrowserGeneratedText(result: unknown): string {
   return typeof assistant?.content === 'string' ? assistant.content.trim() : '';
 }
 
+/** Build a role-labelled prompt for tokenizers that do not ship a chat template. */
+export function formatBrowserMessages(messages: ChatMessage[]): string {
+  const turns = messages.map(({ role, content }) => {
+    const label = role === 'system' ? 'System'
+      : role === 'assistant' ? 'Assistant'
+      : role === 'user' ? 'User'
+      : role.charAt(0).toUpperCase() + role.slice(1);
+    return `${label}: ${content}`;
+  });
+  return `${turns.join('\n\n')}\n\nAssistant:`;
+}
+
 async function* streamBrowser(
   model: string,
   messages: ChatMessage[],
@@ -392,9 +404,15 @@ async function* streamBrowser(
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
 
-  const generation = generator(messages, {
+  // Some ONNX exports omit tokenizer.chat_template. Transformers.js requires
+  // a template for message arrays, so fall back to a plain role-labelled prompt.
+  const hasChatTemplate = typeof generator.tokenizer?.chat_template === 'string'
+    && generator.tokenizer.chat_template.trim().length > 0;
+  const modelInput = hasChatTemplate ? messages : formatBrowserMessages(messages);
+  const generation = generator(modelInput, {
     max_new_tokens: 512,
     temperature: 0.7,
+    return_full_text: false,
     streamer,
     stopping_criteria: [stoppingCriteria],
   }).then((result: unknown) => {
