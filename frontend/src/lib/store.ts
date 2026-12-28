@@ -139,11 +139,19 @@ function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaults;
     const saved = { ...defaults, ...JSON.parse(raw) };
+    const previousModel = saved.defaultModel;
     if (typeof saved.defaultModel === 'string') {
       saved.defaultModel = canonicalBrowserModelId(saved.defaultModel);
     }
-    // Persist the migrated choice so model selection stays correct after reload.
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+    // Persist only when the legacy model actually changed. A storage write
+    // failure must not discard otherwise valid saved settings.
+    if (saved.defaultModel !== previousModel) {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+      } catch {
+        // Keep the canonical selection in memory even if storage is unavailable.
+      }
+    }
     return saved;
   } catch {
     return defaults;
