@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue } from './local-models';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue, getBrowserRuntimeCapabilities, listOllamaModels } from './local-models';
 
 describe('browser model output recovery', () => {
   it('extracts the assistant turn from Transformers.js chat output', () => {
@@ -46,5 +46,43 @@ describe('local model provider registry', () => {
     expect(catalogue.length).toBeGreaterThan(0);
     expect(catalogue.every((model) => model.id && model.size && model.description)).toBe(true);
     expect(new Set(catalogue.map((model) => model.id)).size).toBe(catalogue.length);
+  });
+});
+
+describe('Ollama local engine', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('discovers installed models from the configured local Ollama endpoint', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'qwen2.5:0.5b', modified_at: '2026-01-01T00:00:00Z' }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const models = await listOllamaModels();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:11434/api/tags',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(models.map((model) => model.id)).toEqual(['ollama:qwen2.5:0.5b']);
+    expect(models[0].owned_by).toBe('ollama-local');
+  });
+
+  it('turns browser network/CORS failures into actionable Ollama guidance', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    await expect(listOllamaModels()).rejects.toThrow('OLLAMA_ORIGINS');
+  });
+});
+
+describe('browser runtime capability detection', () => {
+  it('always reports WebAssembly availability when the runtime provides it', () => {
+    const capabilities = getBrowserRuntimeCapabilities();
+    expect(capabilities.wasm).toBe(true);
+    expect(['webgpu', 'wasm']).toContain(capabilities.preferredDevice);
   });
 });
