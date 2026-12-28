@@ -174,6 +174,7 @@ class LoRATrainer:
                 max_length=self.config.max_seq_length,
                 padding="max_length",
                 return_tensors="pt",
+                return_offsets_mapping=True,
             )
             input_ids = encoding["input_ids"].squeeze(0)
             attention_mask = encoding["attention_mask"].squeeze(0)
