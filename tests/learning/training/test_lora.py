@@ -226,16 +226,24 @@ class _CharacterTokenizer:
             return prompt
         return prompt + messages[1]["content"] + self.eos_token
 
-    def __call__(self, text, *, truncation, max_length, padding=None, return_tensors=None):
+    def __call__(
+        self, text, *, truncation, max_length, padding=None,
+        return_tensors=None, return_offsets_mapping=False,
+    ):
         import torch
 
         ids = [ord(char) for char in text][:max_length]
         mask = [1] * len(ids)
+        offsets = [(index, index + 1) for index in range(len(ids))]
         if padding == "max_length":
             pad = max_length - len(ids)
             ids += [0] * pad
             mask += [0] * pad
-        return {
+            offsets += [(0, 0)] * pad
+        result = {
             "input_ids": torch.tensor([ids], dtype=torch.long),
             "attention_mask": torch.tensor([mask], dtype=torch.long),
         }
+        if return_offsets_mapping:
+            result["offset_mapping"] = torch.tensor([offsets], dtype=torch.long)
+        return result
