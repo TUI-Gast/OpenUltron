@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const localStream = vi.fn(async function* () {
-  yield { event: 'message', data: 'local-token' };
-});
+const { localStream } = vi.hoisted(() => ({
+  localStream: vi.fn(async function* () {
+    yield { event: 'message', data: 'local-token' };
+  }),
+}));
 
 vi.mock('./api', () => ({
   getBase: () => 'https://api.example.test',
