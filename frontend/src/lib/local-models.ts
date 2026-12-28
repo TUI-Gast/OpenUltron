@@ -13,6 +13,17 @@ const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
 const PROVIDER_SETTINGS_KEY = 'ronja-local-providers-v1';
 const BROWSER_MODELS_KEY = 'ronja-browser-models-v1';
 const DEFAULT_BROWSER_MODEL = 'onnx-community/SmolLM2-360M-ONNX';
+const LEGACY_BROWSER_MODEL_IDS: Record<string, string> = {
+  'onnx-community/SmolLM2-360M-Instruct': DEFAULT_BROWSER_MODEL,
+};
+
+/** Normalize persisted/older browser model IDs before selection or inference. */
+export function canonicalBrowserModelId(model: string): string {
+  const hasPrefix = model.startsWith(BROWSER_MODEL_PREFIX);
+  const rawModel = hasPrefix ? model.slice(BROWSER_MODEL_PREFIX.length) : model;
+  const canonical = LEGACY_BROWSER_MODEL_IDS[rawModel] || rawModel;
+  return hasPrefix ? `${BROWSER_MODEL_PREFIX}${canonical}` : canonical;
+}
 const BROWSER_CATALOGUE = [
   {
     id: DEFAULT_BROWSER_MODEL,
@@ -117,7 +128,14 @@ export function saveOllamaUrl(url: string): void {
 function readInstalledBrowserModels(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(BROWSER_MODELS_KEY) || '[]');
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    if (!Array.isArray(value)) return [];
+    const models = [...new Set(value
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => canonicalBrowserModelId(item)))];
+    if (JSON.stringify(value) !== JSON.stringify(models)) {
+      localStorage.setItem(BROWSER_MODELS_KEY, JSON.stringify(models));
+    }
+    return models;
   } catch {
     return [];
   }
@@ -208,6 +226,9 @@ async function loadTransformersModule(): Promise<any> {
 }
 
 async function loadBrowserPipeline(model: string, onProgress?: Progress): Promise<TransformersPipeline> {
+  // Normalize old saved selections at the last boundary before Transformers.js
+  // constructs Hugging Face asset URLs.
+  model = canonicalBrowserModelId(model);
   const cached = browserPipelines.get(model);
   if (cached) return cached;
   const { pipeline } = await loadTransformersModule();
@@ -259,6 +280,9 @@ export async function deleteOllamaModel(model: string): Promise<void> {
 }
 
 export function forgetBrowserModelRegistration(model: string): void {
+  // Normalize old IDs so removing a legacy picker entry removes its migrated
+  // registration as well.
+  model = canonicalBrowserModelId(model);
   // Transformers.js owns its Cache Storage entries; unregistering hides the
   // model from this app but does not claim to erase shared browser cache data.
   browserPipelines.get(model)?.dispose?.().catch(() => {});
