@@ -46,21 +46,21 @@ class TestAuthMiddleware:
         assert resp.status_code == 401
         assert "missing" in resp.json()["detail"].lower()
 
-    def test_accepts_trusted_gast_gateway_marker(self, monkeypatch):
+    def test_accepts_trusted_gateway_phone_key_marker(self, monkeypatch):
         monkeypatch.setenv("OPENJARVIS_PHONE_KEY", "phone-secret")
         app = _make_app("oj_sk_test123")
         with TestClient(app) as gateway_client:
             resp = gateway_client.get(
-                "/v1/models", headers={"X-Gast-Gateway": "phone-secret"}
+                "/v1/models", headers={"X-Ultron-Phone": "phone-secret"}
             )
         assert resp.status_code == 200
 
-    def test_rejects_wrong_gast_gateway_marker(self, monkeypatch):
+    def test_rejects_wrong_gateway_phone_key_marker(self, monkeypatch):
         monkeypatch.setenv("OPENJARVIS_PHONE_KEY", "phone-secret")
         app = _make_app("oj_sk_test123")
         with TestClient(app) as gateway_client:
             resp = gateway_client.get(
-                "/v1/models", headers={"X-Gast-Gateway": "wrong"}
+                "/v1/models", headers={"X-Ultron-Phone": "wrong"}
             )
         assert resp.status_code == 401
     def test_rejects_wrong_key(self, client):
