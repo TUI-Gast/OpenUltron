@@ -59,8 +59,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Ronja',
-        short_name: 'Ronja',
+        name: 'Gast',
+        short_name: 'Gast',
         description: 'Your personal AI assistant',
         theme_color: '#161618',
         background_color: '#161618',
