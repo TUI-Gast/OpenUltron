@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ultrone CORS Check</title></head>
+<body>
+  <h1>Ultrone preview CORS check</h1>
+  <pre id="result">RUNNING</pre>
+  <script>
+    (async () => {
+      const out = document.getElementById("result");
+      const endpoint = "https://ronja-ai-gateway.qurix-ai.workers.dev/health";
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer cors-preflight-test",
+            "X-Ultron-Owner": "cors-preflight-test",
+            "X-Ultron-Phone": "cors-preflight-test"
+          },
+          body: "{}"
+        });
+        out.textContent = JSON.stringify({
+          result: "CORS_PASS",
+          note: "The browser completed its automatic OPTIONS preflight and sent the harmless POST to /health.",
+          postStatus: response.status,
+          allowOriginVisibleToBrowser: response.headers.get("access-control-allow-origin")
+        }, null, 2);
+      } catch (error) {
+        out.textContent = JSON.stringify({
+          result: "CORS_FAIL",
+          error: String(error)
+        }, null, 2);
+      }
+    })();
+  </script>
+</body>
+</html>
