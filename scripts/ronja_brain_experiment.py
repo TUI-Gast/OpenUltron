@@ -38,7 +38,7 @@ def main() -> None:
     config = BrainConfig(block_size=64, n_layer=1, n_head=2, n_embd=32, dropout=0.0)
     tokenizer = ByteTokenizer()
     validation = TextWindowDataset(validation_text, tokenizer, config.block_size)
-    validation_loader = DataLoader(validationation := validation, batch_size=8)
+    validation_loader = DataLoader(validation, batch_size=8)
 
     # Match the trainer's seed so the baseline has the exact initial weights
     # from which the trained model starts.
@@ -87,6 +87,9 @@ def main() -> None:
                 "Generated answers require human review."
             ),
         }
+        report_dir = Path("artifacts/ronja-brain-experiment")
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report, indent=2))
         if not torch.isfinite(torch.tensor(trained_loss)):
             raise RuntimeError("trained held-out loss is not finite")
