@@ -483,7 +483,7 @@ class LoRATrainer:
                         [item.get("labels", item["input_ids"]) for item in batch_items]
                     ).to(self.device)
                     labels[attention_mask == 0] = -100
-                    valid_tokens = int((labels != -100).sum().item())
+                    valid_tokens = int((labels[:, 1:] != -100).sum().item())
                     if not valid_tokens:
                         continue
                     outputs = self.model(
