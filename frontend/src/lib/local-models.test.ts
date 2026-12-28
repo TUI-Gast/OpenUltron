@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractBrowserGeneratedText } from './local-models';
+import { extractBrowserGeneratedText, isLocalModelId, browserModelCatalogue } from './local-models';
 
 describe('browser model output recovery', () => {
   it('extracts the assistant turn from Transformers.js chat output', () => {
@@ -30,5 +30,21 @@ describe('browser model output recovery', () => {
         { role: 'assistant', content: 'Final answer.' },
       ],
     }])).toBe('Final answer.');
+  });
+});
+
+describe('local model provider registry', () => {
+  it('recognizes only the two local provider prefixes', () => {
+    expect(isLocalModelId('ollama:qwen2.5:0.5b')).toBe(true);
+    expect(isLocalModelId('browser:onnx-community/SmolLM2-360M-Instruct')).toBe(true);
+    expect(isLocalModelId('gemini-2.5-flash')).toBe(false);
+    expect(isLocalModelId('default')).toBe(false);
+  });
+
+  it('offers browser models with stable provider ids and descriptions', () => {
+    const catalogue = browserModelCatalogue();
+    expect(catalogue.length).toBeGreaterThan(0);
+    expect(catalogue.every((model) => model.id && model.size && model.description)).toBe(true);
+    expect(new Set(catalogue.map((model) => model.id)).size).toBe(catalogue.length);
   });
 });
