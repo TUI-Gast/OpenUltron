@@ -199,3 +199,43 @@ class TestLoRATrainStepMasking:
         assert (labels[mask == 0] == -100).all()  # padded -> ignored by loss
         assert (labels[mask == 1] == ids[mask == 1]).all()  # real -> unchanged
         assert (ids[mask == 0] != -100).all()  # input_ids not mutated in place
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="torch not installed")
+class TestAssistantOnlyLabels:
+    def test_prepare_dataset_masks_prompt_tokens(self) -> None:
+        trainer = LoRATrainer.__new__(LoRATrainer)
+        trainer.config = LoRATrainingConfig(max_seq_length=64)
+        trainer.tokenizer = _CharacterTokenizer()
+
+        pair = {"input": "question", "output": "answer"}
+        item = trainer.prepare_dataset([pair])[0]
+        prompt_length = len(trainer._format_prompt(pair))
+
+        assert (item["labels"][:prompt_length] == -100).all()
+        assert (item["labels"][prompt_length:] != -100).any()
+
+
+class _CharacterTokenizer:
+    pad_token = "<pad>"
+    eos_token = "<eos>"
+
+    def apply_chat_template(self, messages, *, tokenize, add_generation_prompt):
+        prompt = f"USER:{messages[0]['content']}\\nASSISTANT:"
+        if len(messages) == 1 or add_generation_prompt:
+            return prompt
+        return prompt + messages[1]["content"] + self.eos_token
+
+    def __call__(self, text, *, truncation, max_length, padding=None, return_tensors=None):
+        import torch
+
+        ids = [ord(char) for char in text][:max_length]
+        mask = [1] * len(ids)
+        if padding == "max_length":
+            pad = max_length - len(ids)
+            ids += [0] * pad
+            mask += [0] * pad
+        return {
+            "input_ids": torch.tensor([ids], dtype=torch.long),
+            "attention_mask": torch.tensor([mask], dtype=torch.long),
+        }
