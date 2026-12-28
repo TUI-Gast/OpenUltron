@@ -168,14 +168,20 @@ class LoRATrainer:
         dataset: List[Dict[str, Any]] = []
         for pair in pairs:
             text = self._format_pair(pair)
-            encoding = self.tokenizer(
-                text,
-                truncation=True,
-                max_length=self.config.max_seq_length,
-                padding="max_length",
-                return_tensors="pt",
-                return_offsets_mapping=True,
-            )
+            try:
+                encoding = self.tokenizer(
+                    text,
+                    truncation=True,
+                    max_length=self.config.max_seq_length,
+                    padding="max_length",
+                    return_tensors="pt",
+                    return_offsets_mapping=True,
+                )
+            except NotImplementedError as exc:
+                raise ValueError(
+                    "Assistant-only training requires a fast tokenizer with offset mapping; "
+                    "the configured tokenizer does not support return_offsets_mapping."
+                ) from exc
             input_ids = encoding["input_ids"].squeeze(0)
             attention_mask = encoding["attention_mask"].squeeze(0)
             labels = input_ids.clone()
