@@ -17,6 +17,7 @@ import type {
 import type { ManagedAgent } from './api';
 import { isEmbedOnlyModel } from './model-capabilities';
 import { serializeToolCallArguments } from './tool-call';
+import { canonicalBrowserModelId } from './local-models';
 
 export interface CachedConnector {
   connector_id: string;
@@ -60,6 +61,13 @@ function loadConversations(): ConversationStore {
     if (parsed.version === 1) {
       let repaired = false;
       for (const conversation of Object.values(parsed.conversations ?? {}) as Conversation[]) {
+        if (typeof conversation.model === 'string') {
+          const canonicalModel = canonicalBrowserModelId(conversation.model);
+          if (canonicalModel !== conversation.model) {
+            conversation.model = canonicalModel;
+            repaired = true;
+          }
+        }
         for (const message of conversation.messages ?? []) {
           for (const toolCall of message.toolCalls ?? []) {
             const argumentsText = serializeToolCallArguments(toolCall.arguments);
@@ -130,7 +138,13 @@ function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const saved = { ...defaults, ...JSON.parse(raw) };
+    if (typeof saved.defaultModel === 'string') {
+      saved.defaultModel = canonicalBrowserModelId(saved.defaultModel);
+    }
+    // Persist the migrated choice so model selection stays correct after reload.
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+    return saved;
   } catch {
     return defaults;
   }
