@@ -9,7 +9,7 @@ from typing import Iterable
 import torch
 from torch.utils.data import Dataset
 
-from .tokenizer import ByteTokenizer, PAD_ID
+from .tokenizer import ByteTokenizer, EOS_ID, PAD_ID
 
 
 class TextWindowDataset(Dataset):
@@ -106,7 +106,7 @@ class PromptResponseDataset(Dataset):
         self.block_size = block_size
         for index, row in enumerate(examples):
             prompt_ids = tokenizer.encode(row["prompt"])
-            response_ids = tokenizer.encode(row["response"])
+            response_ids = tokenizer.encode(row["response"]) + [EOS_ID]
             tokens = prompt_ids + response_ids
             if len(prompt_ids) < 1 or len(tokens) < 2:
                 raise ValueError(f"example {index} must have a prompt and response")
