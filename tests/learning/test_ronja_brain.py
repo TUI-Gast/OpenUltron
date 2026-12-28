@@ -3,12 +3,12 @@
 import pytest
 import torch
 
-from ultron.learning.ronja_brain.config import BrainConfig
-from ultron.learning.ronja_brain.data import TextWindowDataset
-from ultron.learning.ronja_brain.evaluate import load_checkpoint
-from ultron.learning.ronja_brain.model import RonjaGPT
-from ultron.learning.ronja_brain.tokenizer import ByteTokenizer
-from ultron.learning.ronja_brain.trainer import train
+from ultron.ronja_brain.config import BrainConfig
+from ultron.ronja_brain.data import TextWindowDataset
+from ultron.ronja_brain.evaluate import load_checkpoint
+from ultron.ronja_brain.model import RonjaGPT
+from ultron.ronja_brain.tokenizer import ByteTokenizer
+from ultron.ronja_brain.trainer import train
 
 
 def tiny_config() -> BrainConfig:
