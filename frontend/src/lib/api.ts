@@ -7,6 +7,7 @@ import {
   OLLAMA_MODEL_PREFIX,
   localModelManager,
   listBrowserModels,
+  orderModelsForLocalOllama,
 } from './local-models';
 
 // ---------------------------------------------------------------------------
@@ -214,7 +215,7 @@ export async function fetchModels(): Promise<ModelInfo[]> {
   } catch (error) {
     if (localModels.length === 0) throw error;
   }
-  return [...remoteModels, ...localModels];
+  return orderModelsForLocalOllama(localModels, remoteModels);
 }
 
 export async function fetchRecommendedModel(): Promise<{ model: string; reason: string }> {
