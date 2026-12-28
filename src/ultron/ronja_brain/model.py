@@ -7,6 +7,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .config import BrainConfig
+from .tokenizer import EOS_ID
 
 
 class CausalSelfAttention(nn.Module):
@@ -96,5 +97,7 @@ class RonjaGPT(nn.Module):
             logits, _ = self(context)
             next_token = torch.argmax(logits[:, -1, :], dim=-1, keepdim=True)
             input_ids = torch.cat((input_ids, next_token), dim=1)
+            if torch.all(next_token == EOS_ID):
+                break
         self.train(was_training)
         return input_ids
