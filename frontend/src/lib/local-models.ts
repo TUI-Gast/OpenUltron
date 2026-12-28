@@ -12,11 +12,12 @@ export const BROWSER_MODEL_PREFIX = 'browser:';
 const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
 const PROVIDER_SETTINGS_KEY = 'ronja-local-providers-v1';
 const BROWSER_MODELS_KEY = 'ronja-browser-models-v1';
-const DEFAULT_BROWSER_MODEL = 'PengZhang424242/SmolLM2-360M-Instruct-ONNX';
+const DEFAULT_BROWSER_MODEL = 'onnx-community/SmolLM2-360M-Instruct-ONNX';
 const LEGACY_BROWSER_MODEL_IDS: Record<string, string> = {
   // The old ONNX repo is the base pretrained checkpoint, not the chat-tuned model.
   'onnx-community/SmolLM2-360M-ONNX': DEFAULT_BROWSER_MODEL,
   'onnx-community/SmolLM2-360M-Instruct': DEFAULT_BROWSER_MODEL,
+  'PengZhang424242/SmolLM2-360M-Instruct-ONNX': DEFAULT_BROWSER_MODEL,
 };
 
 /** Normalize persisted/older browser model IDs before selection or inference. */
@@ -454,9 +455,18 @@ async function* streamBrowser(
       yield asCompletionDelta(fallback);
     }
   } finally {
+    // Do not leave an interrupted ONNX generation running in the background.
+    // Drain the generation promise after signalling the stopping criteria so
+    // the same pipeline can safely be reused for the next chat turn.
+    if (signal?.aborted) {
+      stoppingCriteria.interrupt();
+      await generation.catch(() => {});
+    }
     signal?.removeEventListener('abort', abort);
   }
-  yield { event: 'message', data: JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] }) };
+  if (!signal?.aborted) {
+    yield { event: 'message', data: JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] }) };
+  }
 }
 
 export async function* streamLocalChat(
