@@ -224,6 +224,10 @@ export async function fetchRecommendedModel(): Promise<{ model: string; reason: 
 }
 
 export async function pullModel(modelName: string, onProgress?: (progress: number, status: string) => void): Promise<void> {
+  // Provider-owned and hosted cloud models must never be sent to the server's
+  // Ollama registry pull endpoint.
+  const cloudPrefixes = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/'];
+  if (cloudPrefixes.some((prefix) => modelName.startsWith(prefix))) return;
   if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
     const rawModel = modelName.slice(OLLAMA_MODEL_PREFIX.length);
     if (isTauri()) {
@@ -237,6 +241,12 @@ export async function pullModel(modelName: string, onProgress?: (progress: numbe
   if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
     await localModelManager.download(modelName, onProgress);
     return;
+  }
+  // In the hosted production app, only explicit local-provider IDs may pull
+  // directly from the user's browser/device. Never ask Render to pull an
+  // unqualified model into its own Ollama runtime.
+  if (!isTauri() && import.meta.env.PROD) {
+    throw new Error('Server models are managed by Gast. Use the Ollama or Browser local-engine entries for local downloads.');
   }
   // In Tauri, go through the Rust backend directly (avoids CORS / timeout
   // issues with long model downloads via fetch).
@@ -312,6 +322,9 @@ export async function preloadModel(modelName: string, owner?: string): Promise<v
     if (!response.ok) throw new Error(`Ollama model load failed: ${response.status}`);
     return;
   }
+  // Hosted server models are already managed by Gast; do not probe the
+  // visitor's localhost for an unqualified server model id.
+  if (!isTauri() && import.meta.env.PROD) return;
   // Cloud models don't need Ollama preloading
   if (owner === 'litellm' || _CLOUD_PREFIXES.some(p => modelName.startsWith(p))) {
     return;
