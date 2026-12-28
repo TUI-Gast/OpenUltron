@@ -48,6 +48,19 @@ export function getOllamaUrl(): string {
   return readSettings().ollamaUrl;
 }
 
+async function fetchOllama(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${getOllamaUrl()}${path}`, init);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        'Ollama could not be reached from this browser. Check the server URL and CORS settings (OLLAMA_ORIGINS), and allow local-network access if your browser asks.',
+      );
+    }
+    throw error;
+  }
+}
+
 export type BrowserRuntimeCapabilities = {
   secureContext: boolean;
   webgpu: boolean;
@@ -100,16 +113,7 @@ export function browserModelCatalogue(): Array<{ id: string; size: string; descr
 }
 
 export async function listOllamaModels(): Promise<ModelInfo[]> {
-  let response: Response;
-  try {
-    response = await fetch(`${getOllamaUrl()}/api/tags`, {
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch {
-    throw new Error(
-      'Cannot reach Ollama from this browser. Check the Ollama URL, keep Ollama running, and allow this Gast site in OLLAMA_ORIGINS. Browser local-network permissions may also be required.',
-    );
-  }
+  const response = await fetchOllama('/api/tags', { signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}`);
   const data = await response.json();
   if (!Array.isArray(data.models)) {
@@ -136,7 +140,7 @@ export async function downloadOllamaModel(
   model: string,
   onProgress?: (progress: number, status: string) => void,
 ): Promise<void> {
-  const response = await fetch(`${getOllamaUrl()}/api/pull`, {
+  const response = await fetchOllama('/api/pull', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: model, stream: true }),
@@ -193,7 +197,7 @@ async function loadBrowserPipeline(model: string, onProgress?: Progress): Promis
   if (capabilities.webgpu) {
     try {
       generator = await load('webgpu');
-    } catch (webgpuError) {
+    } catch {
       // WebGPU can be exposed but unavailable for this model/device. Retry
       // with WASM rather than making the entire browser provider unusable.
       try {
@@ -218,7 +222,7 @@ export async function downloadBrowserModel(model: string, onProgress?: Progress)
 }
 
 export async function deleteOllamaModel(model: string): Promise<void> {
-  const response = await fetch(`${getOllamaUrl()}/api/delete`, {
+  const response = await fetchOllama('/api/delete', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: model }),
@@ -246,7 +250,7 @@ async function* streamOllama(
   messages: ChatMessage[],
   signal?: AbortSignal,
 ): AsyncGenerator<{ event: string; data: string }> {
-  const response = await fetch(`${getOllamaUrl()}/api/chat`, {
+  const response = await fetchOllama('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, messages, stream: true }),
