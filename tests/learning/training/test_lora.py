@@ -227,7 +227,6 @@ class TestAssistantOnlyLabels:
         # The token beginning before the boundary contains both prompt and
         # answer characters, so it must be ignored rather than trained on.
         assert item["labels"][prompt_length - 1].item() == -100
-        assert item["labels"][prompt_length - 1].item() == -100
         # The next token starts wholly inside the assistant answer and remains.
         assert item["labels"][prompt_length].item() != -100
 
