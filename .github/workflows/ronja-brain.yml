@@ -3,14 +3,14 @@ name: Ronja Brain V0.1
 on:
   pull_request:
     paths:
-      - "src/ultron/learning/ronja_brain/**"
+      - "src/ultron/ronja_brain/**"
       - "tests/learning/test_ronja_brain.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
   push:
     branches: ["feat/ronja-brain-v0.1"]
     paths:
-      - "src/ultron/learning/ronja_brain/**"
+      - "src/ultron/ronja_brain/**"
       - "tests/learning/test_ronja_brain.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
