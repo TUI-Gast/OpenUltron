@@ -256,7 +256,7 @@ async function* streamBrowser(
 ): AsyncGenerator<{ event: string; data: string }> {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const generator = await loadBrowserPipeline(model);
-  const { TextStreamer } = await loadTransformersModule();
+  const { TextStreamer, InterruptableStoppingCriteria } = await loadTransformersModule();
   const chunks: string[] = [];
   let emittedText = false;
   let wake: (() => void) | undefined;
@@ -268,6 +268,7 @@ async function* streamBrowser(
     wake = undefined;
     resume?.();
   };
+  const stoppingCriteria = new InterruptableStoppingCriteria();
   const streamer = new TextStreamer(generator.tokenizer, {
     skip_prompt: true,
     skip_special_tokens: true,
@@ -276,10 +277,20 @@ async function* streamBrowser(
       notify();
     },
   });
+  const abort = () => {
+    // Transformers.js checks this between generated tokens, so Stop halts
+    // actual inference instead of only abandoning the UI's stream reader.
+    stoppingCriteria.interrupt();
+    notify();
+  };
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) abort();
+
   const generation = generator(messages, {
     max_new_tokens: 512,
     temperature: 0.7,
     streamer,
+    stopping_criteria: [stoppingCriteria],
   }).then((result: unknown) => {
     generationResult = result;
     finished = true;
@@ -290,8 +301,6 @@ async function* streamBrowser(
     notify();
   });
 
-  const abort = () => notify();
-  signal?.addEventListener('abort', abort, { once: true });
   try {
     while (!finished || chunks.length > 0) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
