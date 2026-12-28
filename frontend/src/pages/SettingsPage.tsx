@@ -23,6 +23,7 @@ import { authHeaders } from '../lib/api';
 import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
 import {
   checkHealth,
+  fetchModels,
   fetchSpeechHealth,
   fetchTtsHealth,
   getMemoryStats,
@@ -46,11 +47,43 @@ import {
   getOllamaUrl,
   listBrowserModels,
   listOllamaModels,
+  isLocalModelId,
   localModelManager,
   saveOllamaUrl,
 } from '../lib/local-models';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
+
+function HostedServerModelList() {
+  const [models, setModels] = useState<string[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+
+  useEffect(() => {
+    let active = true;
+    fetchModels()
+      .then((available) => {
+        if (!active) return;
+        setModels(available.filter((model) => !isLocalModelId(model.id)).map((model) => model.id));
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (active) setStatus('unavailable');
+      });
+    return () => { active = false; };
+  }, []);
+
+  if (status === 'loading') return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Loading…</span>;
+  if (status === 'unavailable') return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Server models unavailable</span>;
+  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No server models configured</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {models.map((model) => (
+        <span key={model} className="px-2 py-0.5 rounded text-[10px] break-all"
+          style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>{model}</span>
+      ))}
+    </div>
+  );
+}
 
 function LocalEngineManager() {
   const [ollamaUrl, setOllamaUrl] = useState(getOllamaUrl());
@@ -831,6 +864,11 @@ export function SettingsPage() {
 
           {/* Models */}
           <Section title="Models">
+            {!isTauri() && (
+              <SettingRow label="Gast server models" description="Models available through the hosted Gast API">
+                <HostedServerModelList />
+              </SettingRow>
+            )}
             <LocalEngineManager />
             <SettingRow label="Cloud providers" description="Green dot means API key is configured">
               <div className="flex flex-wrap gap-3">
