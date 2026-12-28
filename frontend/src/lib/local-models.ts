@@ -173,6 +173,19 @@ export async function listOllamaModels(): Promise<ModelInfo[]> {
   }));
 }
 
+/** Put installed Ollama models first so a connected local engine becomes the default choice. Keep hosted models available, and browser inference as the final fallback. */
+export function orderModelsForLocalOllama(
+  localModels: ModelInfo[],
+  remoteModels: ModelInfo[],
+): ModelInfo[] {
+  const ollama = localModels.filter((model) => model.owned_by === 'ollama-local');
+  const browser = localModels.filter((model) => model.owned_by === 'browser-local');
+  const otherLocal = localModels.filter(
+    (model) => model.owned_by !== 'ollama-local' && model.owned_by !== 'browser-local',
+  );
+  return [...ollama, ...remoteModels, ...otherLocal, ...browser];
+}
+
 export function listBrowserModels(): ModelInfo[] {
   return readInstalledBrowserModels().map((id) => ({
     id: `${BROWSER_MODEL_PREFIX}${id}`,
