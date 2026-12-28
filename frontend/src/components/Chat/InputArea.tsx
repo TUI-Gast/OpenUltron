@@ -3,6 +3,7 @@ import { Send, Square, Paperclip, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
+import { isLocalModelId } from '../../lib/local-models';
 import { fetchSavings, getBase, authHeaders } from '../../lib/api';
 import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
 import { serializeToolCallArguments } from '../../lib/tool-call';
@@ -178,6 +179,7 @@ export function InputArea() {
       toast.error('Pick a model first (⌘K)');
       return;
     }
+    const isLocalInference = isLocalModelId(selectedModel);
 
     setInput('');
 
@@ -494,18 +496,27 @@ export function InputArea() {
         complexity_tier: complexity?.tier,
         suggested_max_tokens: complexity?.suggested_max_tokens,
       };
-      // Check if the response has digest audio available
+      // Browser/Ollama inference is self-contained and must not wait for the
+      // hosted backend to finalize a local answer. Only hosted models have
+      // server-side digest audio; bound this optional lookup so it can never
+      // hold the assistant message hostage.
       let audioMeta: { url: string } | undefined;
-      try {
-        const digestRes = await fetch(`${getBase()}/api/digest`, { headers: authHeaders() });
-        if (digestRes.ok) {
-          const digest = await digestRes.json();
-          if (digest.audio_available) {
-            audioMeta = { url: `${getBase()}/api/digest/audio` };
+      if (!isLocalInference) {
+        try {
+          const digestRes = await fetch(`${getBase()}/api/digest`, {
+            headers: authHeaders(),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (digestRes.ok) {
+            const digest = await digestRes.json();
+            if (digest.audio_available) {
+              audioMeta = { url: `${getBase()}/api/digest/audio` };
+            }
           }
+        } catch {
+          // Digest audio is optional; a timeout or unavailable backend must
+          // never prevent the generated assistant response from being saved.
         }
-      } catch {
-        // Not a digest response or server unavailable — skip
       }
 
       updateLastAssistant(
@@ -533,7 +544,7 @@ export function InputArea() {
       // `done` event's usage payload — re-fetching here would overwrite
       // it with a potentially stale snapshot if the server's research
       // telemetry hasn't been merged into /v1/savings yet.
-      if (!deepResearch) {
+      if (!deepResearch && !isLocalInference) {
         fetchSavings()
           .then((data) => useAppStore.getState().setSavings(data))
           .catch(() => {});
