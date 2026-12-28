@@ -363,9 +363,9 @@ export function formatBrowserMessages(messages: ChatMessage[]): string {
     ? [{ role: 'system', content: 'You are a helpful AI assistant. Answer the user directly and do not repeat the conversation.' }, ...messages]
     : messages;
   const turns = normalized.map(({ role, content }) =>
-    `<|im_start|>${role}\\n${content}<|im_end|>`,
+    `<|im_start|>${role}\n${content}<|im_end|>`,
   );
-  return `${turns.join('\\n')}\\n<|im_start|>assistant\\n`;
+  return `${turns.join('\n')}\n<|im_start|>assistant\n`;
 }
 
 async function* streamBrowser(
@@ -405,8 +405,8 @@ async function* streamBrowser(
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
 
-  // Some ONNX exports omit tokenizer.chat_template. Transformers.js requires
-  // a template for message arrays, so fall back to a plain role-labelled prompt.
+  // Some ONNX exports omit tokenizer.chat_template. Use the model's native
+  // SmolLM2 ChatML format rather than generic role labels.
   const hasChatTemplate = typeof generator.tokenizer?.chat_template === 'string'
     && generator.tokenizer.chat_template.trim().length > 0;
   const modelInput = hasChatTemplate ? messages : formatBrowserMessages(messages);
