@@ -5,7 +5,7 @@ on:
     paths:
       - "src/ultron/ronja_brain/**"
       - "tests/learning/test_ronja_brain.py"
-      - "scripts/ronja_brain_experiment.py"
+      - "scripts/ronja_brain_experiment.py"\n      - "scripts/ronja_brain_v0_2_comparison.py"\n      - "src/ultron/ronja_brain/train_v02.py"\n      - "tests/learning/test_ronja_brain_v0_2.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
   push:
@@ -41,4 +41,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ronja-brain-v0.1-held-out-evaluation
-          path: artifacts/ronja-brain-experiment/report.json
+          path: |\n            artifacts/ronja-brain-experiment/report.json\n            artifacts/ronja-brain-v0.2/comparison.json
