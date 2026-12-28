@@ -12,8 +12,10 @@ export const BROWSER_MODEL_PREFIX = 'browser:';
 const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
 const PROVIDER_SETTINGS_KEY = 'ronja-local-providers-v1';
 const BROWSER_MODELS_KEY = 'ronja-browser-models-v1';
-const DEFAULT_BROWSER_MODEL = 'onnx-community/SmolLM2-360M-ONNX';
+const DEFAULT_BROWSER_MODEL = 'PengZhang424242/SmolLM2-360M-Instruct-ONNX';
 const LEGACY_BROWSER_MODEL_IDS: Record<string, string> = {
+  // The old ONNX repo is the base pretrained checkpoint, not the chat-tuned model.
+  'onnx-community/SmolLM2-360M-ONNX': DEFAULT_BROWSER_MODEL,
   'onnx-community/SmolLM2-360M-Instruct': DEFAULT_BROWSER_MODEL,
 };
 
@@ -28,7 +30,7 @@ const BROWSER_CATALOGUE = [
   {
     id: DEFAULT_BROWSER_MODEL,
     size: 'Very small',
-    description: 'Automatic local fallback for supported browsers; downloads on first use.',
+    description: 'Instruction-tuned SmolLM2 chat model; downloads on first use.',
   },
   {
     id: 'onnx-community/Qwen2.5-0.5B-Instruct',
@@ -355,16 +357,15 @@ export function extractBrowserGeneratedText(result: unknown): string {
   return typeof assistant?.content === 'string' ? assistant.content.trim() : '';
 }
 
-/** Build a role-labelled prompt for tokenizers that do not ship a chat template. */
+/** Build the SmolLM2 ChatML format when a tokenizer has no embedded template. */
 export function formatBrowserMessages(messages: ChatMessage[]): string {
-  const turns = messages.map(({ role, content }) => {
-    const label = role === 'system' ? 'System'
-      : role === 'assistant' ? 'Assistant'
-      : role === 'user' ? 'User'
-      : role.charAt(0).toUpperCase() + role.slice(1);
-    return `${label}: ${content}`;
-  });
-  return `${turns.join('\n\n')}\n\nAssistant:`;
+  const normalized = messages.length > 0 && messages[0].role !== 'system'
+    ? [{ role: 'system', content: 'You are a helpful AI assistant. Answer the user directly and do not repeat the conversation.' }, ...messages]
+    : messages;
+  const turns = normalized.map(({ role, content }) =>
+    `<|im_start|>${role}\\n${content}<|im_end|>`,
+  );
+  return `${turns.join('\\n')}\\n<|im_start|>assistant\\n`;
 }
 
 async function* streamBrowser(
@@ -410,8 +411,10 @@ async function* streamBrowser(
     && generator.tokenizer.chat_template.trim().length > 0;
   const modelInput = hasChatTemplate ? messages : formatBrowserMessages(messages);
   const generation = generator(modelInput, {
-    max_new_tokens: 512,
-    temperature: 0.7,
+    max_new_tokens: 160,
+    temperature: 0.6,
+    repetition_penalty: 1.12,
+    no_repeat_ngram_size: 3,
     return_full_text: false,
     streamer,
     stopping_criteria: [stoppingCriteria],
