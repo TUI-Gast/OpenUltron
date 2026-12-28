@@ -1,6 +1,7 @@
 """Training data extraction and fine-tuning pipelines for trace-driven learning."""
 
 from ultron.learning.training.data import TrainingDataMiner
+from ultron.learning.training.pipeline import TrainingPipeline
 from ultron.learning.training.lora import (
     HAS_TORCH,
     LoRATrainer,
@@ -12,4 +13,5 @@ __all__ = [
     "LoRATrainer",
     "LoRATrainingConfig",
     "TrainingDataMiner",
+    "TrainingPipeline",
 ]
