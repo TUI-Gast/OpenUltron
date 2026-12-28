@@ -6,7 +6,7 @@ describe('browser model output recovery', () => {
     expect(formatBrowserMessages([
       { role: 'system', content: 'Be concise.' },
       { role: 'user', content: 'Hi' },
-    ])).toBe('System: Be concise.\\n\\nUser: Hi\\n\\nAssistant:');
+    ])).toBe('System: Be concise.\n\nUser: Hi\n\nAssistant:');
   });
 
   it('extracts the assistant turn from Transformers.js chat output', () => {
