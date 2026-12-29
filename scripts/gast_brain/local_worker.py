@@ -274,6 +274,12 @@ class GastBrainWorker:
                   "- Inspect the run report before promotion.",
                   "- Use the promote command only after inspection; rollback restores the previous adapter."]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        atomic_json(self.reports_dir / (now.strftime("%Y-%m-%d") + ".json"), {
+            "date": now.strftime("%Y-%m-%d"), "generated_at": now.isoformat(),
+            "pending_examples": len(self.queue()), "active_version": self.state.get("active_version"),
+            "previous_version": self.state.get("previous_version"),
+            "candidate_version": self.state.get("candidate_version"), "latest_run": latest or {},
+        })
         return path
 
     def promote(self, version: str) -> dict[str, Any]:
@@ -337,7 +343,7 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
             payload = json.dumps(value or {}).encode()
-            if status == 204:
+            if code == 204:
                 payload = b""
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
