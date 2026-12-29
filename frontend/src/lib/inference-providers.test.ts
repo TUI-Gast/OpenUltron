@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearInferenceConnection,
   readInferenceConnection,
@@ -8,9 +8,28 @@ import {
   savePersonalCloudKey,
 } from './inference-providers';
 
+function createStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    get length() { return values.size; },
+    clear: () => values.clear(),
+    getItem: (key: string) => values.get(key) ?? null,
+    key: (index: number) => [...values.keys()][index] ?? null,
+    removeItem: (key: string) => { values.delete(key); },
+    setItem: (key: string, value: string) => { values.set(key, String(value)); },
+  };
+}
+
+beforeEach(() => {
+  const local = createStorage();
+  const session = createStorage();
+  vi.stubGlobal('window', { localStorage: local, sessionStorage: session });
+  vi.stubGlobal('localStorage', local);
+  vi.stubGlobal('sessionStorage', session);
+});
+
 afterEach(() => {
-  localStorage.clear();
-  sessionStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 describe('Gast inference connection preferences', () => {
