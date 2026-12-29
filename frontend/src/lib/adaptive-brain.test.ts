@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createTrainingCandidate,
   approveTrainingCandidate,
   clearTrainingCandidates,
   createTrainingCandidate,
@@ -146,7 +145,7 @@ describe('local adaptive-learning consent and review storage', () => {
     const exported = exportApprovedTrainingExamples();
     expect(exported).toContain('"role":"user"');
     expect(exported).toContain('Explain photosynthesis simply.');
-    expect(exported.split('\\n')).toHaveLength(1);
+    expect(exported.split('\n')).toHaveLength(1);
   });
 
   it('clears saved candidates when either consent is withdrawn', () => {
