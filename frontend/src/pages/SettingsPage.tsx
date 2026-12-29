@@ -729,7 +729,9 @@ export function SettingsPage() {
             </Section>
           )}
 
-          {/* Inference source */}
+          {isTauri() && (
+          <>
+          {/* Desktop inference source */}
           <Section title="Inference source">
             <SettingRow label="Source" description="Where the app runs models. Applies after restart.">
               <select
@@ -780,6 +782,8 @@ export function SettingsPage() {
               </button>
             </SettingRow>
           </Section>
+          </>
+          )}
 
           {/* Models */}
           <Section title="Models">
