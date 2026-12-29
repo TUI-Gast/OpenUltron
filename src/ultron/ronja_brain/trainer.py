@@ -136,7 +136,7 @@ def train_prompt_response(
     *,
     steps: int = 200,
     batch_size: int = 8,
-    learning_rate: float = 3e-4,
+    learning_rate: float = 1e-3,
     seed: int = 42,
     config: BrainConfig | None = None,
     mask_prompt: bool = True,
