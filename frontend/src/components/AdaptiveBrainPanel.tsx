@@ -35,7 +35,13 @@ export function AdaptiveBrainPanel() {
   const capabilities = useMemo(() => detectRuntimeCapabilities(), []);
   const recommendation = useMemo(() => recommendLocalModel(capabilities), [capabilities]);
 
-  const refresh = () => setCandidates(readTrainingCandidates());\n\n  useEffect(() => {\n    const onQueueUpdated = () => refresh();\n    window.addEventListener('gast-learning-queue-updated', onQueueUpdated);\n    return () => window.removeEventListener('gast-learning-queue-updated', onQueueUpdated);\n  }, []);
+  const refresh = () => setCandidates(readTrainingCandidates());
+
+  useEffect(() => {
+    const onQueueUpdated = () => setCandidates(readTrainingCandidates());
+    window.addEventListener('gast-learning-queue-updated', onQueueUpdated);
+    return () => window.removeEventListener('gast-learning-queue-updated', onQueueUpdated);
+  }, []);
 
   const updatePreferences = (next: AdaptiveLearningPreferences) => {
     try {
