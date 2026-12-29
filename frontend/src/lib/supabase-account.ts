@@ -123,24 +123,47 @@ export async function signOutSupabaseAccount() {
   await persistSession(null);
 }
 
+let refreshInFlight: Promise<SupabaseAccountSession | null> | null = null;
+
 export async function getFreshSupabaseSession(): Promise<SupabaseAccountSession | null> {
   const current = await loadSupabaseSession();
   if (!current) return null;
   if (current.expires_at > Date.now() + 60_000) return current;
 
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-    method: 'POST',
-    headers: headers(undefined, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ refresh_token: current.refresh_token }),
-  });
-  try {
+  // Supabase rotates refresh tokens. Share one refresh request between
+  // concurrent callers so only one request can consume the stored token.
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: headers(undefined, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ refresh_token: current.refresh_token }),
+    });
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({})) as AuthResponse;
+      // Only clear a session when Supabase explicitly rejects the refresh
+      // token. Network errors and server failures must not sign users out.
+      if (response.status === 400 || response.status === 401) {
+        await persistSession(null);
+      }
+      throw new Error(
+        body.error_description || body.msg || body.message || body.error ||
+        `Supabase session refresh failed (${response.status}).`,
+      );
+    }
+
     const data = await parseResponse<AuthResponse>(response);
     const refreshed = sessionFromAuth(data);
     await persistSession(refreshed);
     return refreshed;
-  } catch {
-    await persistSession(null);
-    return null;
+  })();
+
+  try {
+    return await refreshInFlight;
+  } finally {
+    refreshInFlight = null;
   }
 }
 
