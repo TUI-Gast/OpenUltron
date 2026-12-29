@@ -81,11 +81,23 @@ describe('Gast inference connection preferences', () => {
     expect(defaultProviderBaseUrl('openrouter')).toBe('https://openrouter.ai/api/v1');
   });
 
+  it('rejects invalid or missing inference endpoints', () => {
+    expect(() => saveInferenceConnection({ mode: 'local-ai', model: 'local-model' }))
+      .toThrow('Enter your local AI server URL');
+    expect(() => saveInferenceConnection({
+      mode: 'personal-cloud', provider: 'openai-compatible', model: 'custom-model', baseUrl: 'not-a-url',
+    })).toThrow('Enter a valid server URL');
+    expect(() => saveInferenceConnection({
+      mode: 'personal-cloud', provider: 'openai', model: 'gpt-test',
+    })).not.toThrow();
+  });
+
   it('rejects empty keys and missing models', () => {
     expect(() => savePersonalCloudKey('gemini', '  ')).toThrow('Enter an API key');
     expect(() => saveInferenceConnection({
       mode: 'local-ai',
       model: ' ',
+      baseUrl: 'http://127.0.0.1:11434/v1',
     })).toThrow('Choose a model');
   });
 
