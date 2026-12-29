@@ -163,3 +163,151 @@ export function isTrainingCandidateApproved(
 ): boolean {
   return candidate.approved === false && userApproved === true;
 }
+
+
+export interface AdaptiveLearningPreferences {
+  enabled: boolean;
+  allowTraining: boolean;
+}
+
+const LEARNING_PREFERENCES_KEY = 'gast.adaptive-learning.preferences.v1';
+const TRAINING_CANDIDATES_KEY = 'gast.adaptive-learning.candidates.v1';
+
+function browserStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const storage = window.localStorage;
+    const probe = '__gast_learning_probe__';
+    storage.setItem(probe, '1');
+    storage.removeItem(probe);
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
+export function readAdaptiveLearningPreferences(): AdaptiveLearningPreferences {
+  const storage = browserStorage();
+  if (!storage) return { enabled: false, allowTraining: false };
+  try {
+    const parsed = JSON.parse(storage.getItem(LEARNING_PREFERENCES_KEY) || 'null');
+    return {
+      enabled: parsed?.enabled === true,
+      allowTraining: parsed?.enabled === true && parsed?.allowTraining === true,
+    };
+  } catch {
+    return { enabled: false, allowTraining: false };
+  }
+}
+
+export function saveAdaptiveLearningPreferences(
+  preferences: AdaptiveLearningPreferences,
+): void {
+  const storage = browserStorage();
+  if (!storage) throw new Error('Local browser storage is unavailable.');
+  const normalized = {
+    enabled: preferences.enabled === true,
+    allowTraining: preferences.enabled === true && preferences.allowTraining === true,
+  };
+  storage.setItem(LEARNING_PREFERENCES_KEY, JSON.stringify(normalized));
+  if (!normalized.enabled) clearTrainingCandidates();
+}
+
+export function readTrainingCandidates(): TrainingCandidate[] {
+  const storage = browserStorage();
+  if (!storage) return [];
+  try {
+    const parsed = JSON.parse(storage.getItem(TRAINING_CANDIDATES_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is TrainingCandidate =>
+      !!item &&
+      typeof item.id === 'string' &&
+      typeof item.prompt === 'string' &&
+      typeof item.answer === 'string' &&
+      typeof item.sourceModelId === 'string' &&
+      typeof item.createdAt === 'string' &&
+      typeof item.approved === 'boolean' &&
+      item.reviewRequired === true,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeTrainingCandidates(candidates: TrainingCandidate[]): void {
+  const storage = browserStorage();
+  if (!storage) throw new Error('Local browser storage is unavailable.');
+  storage.setItem(TRAINING_CANDIDATES_KEY, JSON.stringify(candidates.slice(-100)));
+}
+
+export function storeTrainingCandidate(candidate: TrainingCandidate): boolean {
+  const consent = readAdaptiveLearningPreferences();
+  if (!consent.enabled || !consent.allowTraining) return false;
+  const candidates = readTrainingCandidates();
+  if (candidates.some((item) => item.id === candidate.id)) return false;
+  writeTrainingCandidates([...candidates, candidate]);
+  return true;
+}
+
+export function updateTrainingCandidate(
+  id: string,
+  changes: Pick<TrainingCandidate, 'prompt' | 'answer'>,
+): void {
+  const candidates = readTrainingCandidates();
+  writeTrainingCandidates(candidates.map((candidate) =>
+    candidate.id === id
+      ? { ...candidate, prompt: changes.prompt.trim(), answer: changes.answer.trim(), approved: false }
+      : candidate,
+  ));
+}
+
+export function approveTrainingCandidate(id: string): boolean {
+  const candidates = readTrainingCandidates();
+  const candidate = candidates.find((item) => item.id === id);
+  if (!candidate) return false;
+  if (!candidate.prompt.trim() || !candidate.answer.trim()) return false;
+  if (candidate.prompt.length > MAX_TEXT_LENGTH || candidate.answer.length > MAX_TEXT_LENGTH) return false;
+  if (hasLikelySensitiveData(candidate.prompt) || hasLikelySensitiveData(candidate.answer)) return false;
+  writeTrainingCandidates(candidates.map((item) =>
+    item.id === id ? { ...item, approved: true } : item,
+  ));
+  return true;
+}
+
+export function deleteTrainingCandidate(id: string): void {
+  writeTrainingCandidates(readTrainingCandidates().filter((candidate) => candidate.id !== id));
+}
+
+export function clearTrainingCandidates(): void {
+  browserStorage()?.removeItem(TRAINING_CANDIDATES_KEY);
+}
+
+export function exportApprovedTrainingExamples(): string {
+  return readTrainingCandidates()
+    .filter((candidate) => candidate.approved === true)
+    .map(({ prompt, answer, sourceModelId }) => JSON.stringify({
+      messages: [
+        { role: 'user', content: prompt },
+        { role: 'assistant', content: answer },
+      ],
+      source_model: sourceModelId,
+    }))
+    .join('\\n');
+}
+
+export function detectRuntimeCapabilities(): RuntimeCapabilities {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return { runtime: 'browser', webGpuAvailable: false };
+  }
+  const nav = navigator as Navigator & {
+    deviceMemory?: number;
+    gpu?: unknown;
+  };
+  const desktop = !!(window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  return {
+    runtime: desktop ? 'desktop' : 'browser',
+    deviceMemoryGb: typeof nav.deviceMemory === 'number' ? nav.deviceMemory : undefined,
+    hardwareConcurrency: typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : undefined,
+    webGpuAvailable: !!nav.gpu,
+  };
+}
