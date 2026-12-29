@@ -1,5 +1,7 @@
 """Reproducible V0.3 natural-language benchmark for Ronja Brain.
 
+CPU CI trigger: rerun the isolated V0.3 evaluation after the workflow was installed on main.
+
 The training pool and fixed benchmark are separate files. The benchmark is never
 passed to the trainer. This measures a tiny randomly initialized model's current
 instruction-pattern learning; it is not a general intelligence evaluation.
