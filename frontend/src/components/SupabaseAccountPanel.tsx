@@ -87,13 +87,21 @@ export function SupabaseAccountPanel() {
     if (vaultPassphrase.length < 12) { setError('Vault passphrase must be at least 12 characters. Keep it safe: it cannot be reset by Supabase.'); return; }
     setBusy(true); setError(''); setMessage('');
     try {
-      const encrypted = await encryptProviderCredential(apiKey.trim(), vaultPassphrase);
-      await saveEncryptedGeminiCredential(session, encrypted);
-      setHasBackup(true);
+      // Save locally first. A failed cloud backup must never leave the user
+      // believing the only copy is safely backed up when the local save failed.
       await saveCloudKey('GEMINI_API_KEY', apiKey.trim());
       window.dispatchEvent(new Event('openjarvis-cloud-key-status-changed'));
-      setApiKey('');
-      setMessage('Gemini key saved to desktop secure storage and encrypted cloud backup.');
+      const encrypted = await encryptProviderCredential(apiKey.trim(), vaultPassphrase);
+      try {
+        await saveEncryptedGeminiCredential(session, encrypted);
+        setHasBackup(true);
+        setApiKey('');
+        setMessage('Gemini key saved in this device’s secure storage and backed up encrypted to your account.');
+      } catch (backupError) {
+        setApiKey('');
+        setMessage('Gemini key saved on this device, but cloud backup failed. Your local key is safe; retry backup when connected.');
+        setError(backupError instanceof Error ? backupError.message : 'Cloud backup failed.');
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the Gemini key.');
     } finally { setBusy(false); }
@@ -119,11 +127,19 @@ export function SupabaseAccountPanel() {
     if (!session) return;
     setBusy(true); setError(''); setMessage('');
     try {
-      await removeEncryptedGeminiCredential(session);
+      // Remove the device copy first. If the cloud delete fails, keep the
+      // backup status visible so the user knows it still exists.
       await saveCloudKey('GEMINI_API_KEY', '');
       window.dispatchEvent(new Event('openjarvis-cloud-key-status-changed'));
-      setHasBackup(false);
-      setMessage('Gemini key removed from cloud backup and this device.');
+      try {
+        await removeEncryptedGeminiCredential(session);
+        setHasBackup(false);
+        setMessage('Gemini key removed from this device and encrypted cloud backup.');
+      } catch (backupError) {
+        setHasBackup(true);
+        setMessage('Gemini key removed from this device, but its encrypted cloud backup could not be deleted.');
+        setError(backupError instanceof Error ? backupError.message : 'Cloud backup deletion failed.');
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not remove the Gemini key.');
     } finally { setBusy(false); }
