@@ -14,7 +14,7 @@ import {
   type AdaptiveLearningPreferences,
   type TrainingCandidate,
 } from '../lib/adaptive-brain';
-import { fetchLocalWorkerReport, fetchLocalWorkerStatus, readLocalWorkerConnection, saveLocalWorkerConnection, sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from '../lib/local-brain-worker';
+import { clearLocalWorkerQueue, fetchLocalWorkerReport, fetchLocalWorkerStatus, readLocalWorkerConnection, saveLocalWorkerConnection, sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from '../lib/local-brain-worker';
 
 function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
   return (
@@ -100,10 +100,11 @@ export function AdaptiveBrainPanel() {
     setNotice('Exported eligible automatic captures and manually approved examples.');
   };
 
-  const saveEdit = (candidate: TrainingCandidate) => {
+  const saveEdit = async (candidate: TrainingCandidate) => {
     const value = editing[candidate.id];
     if (!value) return;
     updateTrainingCandidate(candidate.id, value);
+    try { await clearLocalWorkerQueue(); await syncTrainingQueueToLocalWorker(); } catch { /* local browser edits remain saved */ }
     setEditing((current) => { const next = { ...current }; delete next[candidate.id]; return next; });
     refresh();
     setNotice('Edited example saved. It must be approved again.');
@@ -196,6 +197,7 @@ export function AdaptiveBrainPanel() {
         </button>
         <button type="button" onClick={() => {
           clearTrainingCandidates();
+          void clearLocalWorkerQueue().catch(() => {});
           refresh();
           setEditing({});
           setNotice('All saved training examples were deleted from this device.');
@@ -243,7 +245,7 @@ export function AdaptiveBrainPanel() {
                     <button type="button" onClick={() => approve(candidate)} className="text-xs px-2 py-1 rounded cursor-pointer"
                       style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Approve for training</button>
                   )}
-                  <button type="button" onClick={() => { deleteTrainingCandidate(candidate.id); refresh(); }}
+                  <button type="button" onClick={() => { deleteTrainingCandidate(candidate.id); void clearLocalWorkerQueue().then(syncTrainingQueueToLocalWorker).catch(() => {}); refresh(); }}
                     className="text-xs px-2 py-1 rounded cursor-pointer" style={{ color: 'var(--color-error)' }}>Delete</button>
                 </div>
               </article>
