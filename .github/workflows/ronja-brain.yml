@@ -1,5 +1,4 @@
 name: Ronja Brain controlled experiments
-# CPU CI retrigger after the workflow was installed on main.
 
 on:
   workflow_dispatch:
@@ -14,7 +13,6 @@ on:
       - "data/ronja-brain/v0.3/**"
       - "tests/learning/test_ronja_brain_v0_3.py"
       - "pyproject.toml"
-      - ".github/workflows/ronja-brain.yml"
   push:
     branches: ["feat/ronja-brain-v0.1", "feat/ronja-brain-v0.3"]
     paths:
