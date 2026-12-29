@@ -136,7 +136,10 @@ class GastBrainWorker:
 
     def latest_report(self) -> dict[str, Any]:
         reports = sorted(self.reports_dir.glob("*.json"), reverse=True)
-        return {"available": False} if not reports else {"available": True, **read_json(reports[0])}
+        run_reports = sorted(self.versions_dir.glob("*/run-report.json"), reverse=True)
+        if run_reports:
+            return {"available": True, **read_json(run_reports[0])}
+        return {"available": False}
 
     def split_batch(self, rows: list[dict[str, str]], run_dir: Path) -> tuple[Path, Path]:
         ordered = sorted(rows, key=lambda row: hashlib.sha256(
@@ -235,6 +238,7 @@ class GastBrainWorker:
         except Exception as exc:
             report.update({"status": "failed", "completed_at": now_utc(), "error": str(exc)})
             self.last_error = str(exc)
+            self.last_run_epoch = time.time()
         atomic_json(run_dir / "run-report.json", report)
         self.write_daily_report(report)
         return report
@@ -333,6 +337,8 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
             payload = json.dumps(value or {}).encode()
+            if status == 204:
+                payload = b""
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             if payload:
