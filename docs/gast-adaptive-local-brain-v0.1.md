@@ -1,39 +1,33 @@
 # Gast Adaptive Local Brain V0.1
 
-## Scope
+## Implemented in this branch
 
-This is an isolated implementation foundation for the pretrained-local-brain and opt-in learning direction. It does not change production, replace existing Brain experiments, download model weights, or start a fine-tuning run.
+- Conservative Qwen 3.5 model recommendation based on runtime, reported memory, CPU threads, and WebGPU availability.
+- Recommendation is advisory only. Gast does not silently download, switch, or load a model.
+- Separate opt-ins for conversation learning and use in future fine-tuning.
+- Assistant replies expose explicit **Helpful — teach Gast** and **Correct this answer** actions only when both consents are enabled.
+- Candidate examples are stored locally in browser/device storage and are not uploaded or shared.
+- Candidates remain unapproved until the user inspects them in Settings.
+- Review queue supports editing, approval, individual deletion, and deletion of the entire queue.
+- Editing an example removes its approval so it must be reviewed again.
+- JSONL export includes approved examples only and is disabled unless both consents remain enabled.
+- First-pass sensitive-data checks reject likely API keys, email addresses, and phone numbers. This filter is not guaranteed anonymization.
 
-## Local model policy
+## Learning rules
 
-The first candidate family is Qwen 3.5, using the existing Gast Ollama model catalogue:
+Conversation content is not training data by default. A candidate is created only after the user explicitly marks an answer helpful or supplies a correction, with both learning and fine-tuning consent enabled.
 
-- `qwen3.5:0.8b` — conservative fallback for constrained/unknown devices.
-- `qwen3.5:2b` — browser recommendation only when WebGPU and reported device resources are sufficient.
-- `qwen3.5:4b` — desktop recommendation only when reported resources are sufficient.
+A model-generated answer is not treated as verified ground truth just because the model produced it. User corrections take priority. Unhelpful answers are excluded.
 
-The selector is deliberately conservative. Browser memory reports are approximate, WebGPU availability does not guarantee enough memory, and actual compatibility must be confirmed by a load/probe step. The selector only recommends; it does not silently download or switch models.
+Disabling either consent clears the local candidate queue. Browser local storage is not encrypted; users should not enable collection on shared or untrusted devices.
 
-## Conversation learning policy
+## Remaining integration work
 
-Conversation content is not training data by default. A candidate can be created only when both learning consent and training consent are enabled, and either:
-
-- the user explicitly marks the answer helpful, or
-- the user supplies a correction.
-
-Candidates remain unapproved and require a review step. Likely secrets and direct identifiers are rejected rather than being silently added. This first-pass filter is intentionally conservative and is not a guarantee of anonymization.
-
-The model's own answer is never treated as verified ground truth merely because it was generated. Corrections take precedence. Unhelpful answers are excluded.
-
-## Required next integration steps
-
-1. Add a visible opt-in setting for conversation learning and a separate fine-tuning consent.
-2. Add a review queue where users can inspect, edit, approve, or delete each candidate.
-3. Persist approved examples locally by default; do not upload them to a shared dataset without separate explicit consent.
-4. Add a dataset export path that accepts approved examples only.
-5. Connect the selector to the existing model selection/loading flow, while retaining manual selection and reporting the reason for the recommendation.
-6. Add model-load probes and fallback if the recommended model fails.
-7. Run the existing frontend CI, typecheck, unit tests, and a real-device browser test before marking the feature ready.
+1. Connect the recommendation to Gast's actual local model picker, but only select a model that is present and compatible.
+2. Add real model-load probes and fallback if the recommended model fails.
+3. Add a training runner that consumes only the approved JSONL export and writes a new versioned Gast Brain checkpoint.
+4. Benchmark the pretrained and fine-tuned versions on a fixed evaluation set before promoting any model.
+5. Run frontend CI and a real-device browser/desktop verification. The current PR is stacked on the personal-cloud foundation branch, while the repository's existing frontend workflow only runs for PRs targeting `main`; no CI run has been recorded for this stacked PR yet.
 
 ## Non-goals
 
