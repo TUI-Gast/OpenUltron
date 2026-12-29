@@ -35,6 +35,25 @@ describe('Gast inference connection preferences', () => {
     expect(readPersonalCloudKey('gemini')).toBeNull();
   });
 
+  it('supports browser keys for all direct cloud providers', async () => {
+    const { providerForKeyName, defaultProviderBaseUrl } = await import('./inference-providers');
+    const pairs = [
+      ['GEMINI_API_KEY', 'gemini'],
+      ['OPENAI_API_KEY', 'openai'],
+      ['ANTHROPIC_API_KEY', 'anthropic'],
+      ['OPENROUTER_API_KEY', 'openrouter'],
+      ['ATLASCLOUD_API_KEY', 'atlascloud'],
+    ] as const;
+    for (const [keyName, provider] of pairs) {
+      expect(providerForKeyName(keyName)).toBe(provider);
+      savePersonalCloudKey(provider, `test-${provider}`);
+      expect(readPersonalCloudKey(provider)).toBe(`test-${provider}`);
+      expect(localStorage.getItem(`gast.inference.secret.v1:${provider}`)).toBeNull();
+    }
+    expect(defaultProviderBaseUrl('openai')).toBe('https://api.openai.com/v1');
+    expect(defaultProviderBaseUrl('openrouter')).toBe('https://openrouter.ai/api/v1');
+  });
+
   it('rejects empty keys and missing models', () => {
     expect(() => savePersonalCloudKey('gemini', '  ')).toThrow('Enter an API key');
     expect(() => saveInferenceConnection({
