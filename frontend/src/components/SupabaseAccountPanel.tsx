@@ -6,7 +6,6 @@ import {
   encryptProviderCredential,
   fetchEncryptedGeminiCredential,
   getFreshSupabaseSession,
-  readSupabaseSession,
   removeEncryptedGeminiCredential,
   saveEncryptedGeminiCredential,
   signInSupabaseAccount,
@@ -17,7 +16,7 @@ import {
 } from '../lib/supabase-account';
 
 export function SupabaseAccountPanel() {
-  const [session, setSession] = useState<SupabaseAccountSession | null>(() => readSupabaseSession());
+  const [session, setSession] = useState<SupabaseAccountSession | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [vaultPassphrase, setVaultPassphrase] = useState('');
