@@ -225,7 +225,7 @@ export async function* streamConfiguredChat(
     return;
   }
 
-  const baseUrl = (connection.baseUrl || '').replace(/\/+$/, '');
+  const baseUrl = (connection.baseUrl || (connection.provider ? defaultProviderBaseUrl(connection.provider) : '')).replace(/\/+$/, '');
   if (!baseUrl) throw new Error('Set the Local AI server URL in Settings.');
   const provider = connection.provider;
   const key = connection.mode === 'personal-cloud' && provider ? readPersonalCloudKey(provider) : null;
