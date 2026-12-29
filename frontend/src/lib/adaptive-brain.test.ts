@@ -174,6 +174,7 @@ describe('local adaptive-learning consent and review storage', () => {
 
 
 describe('automatic conversation learning', () => {
+  const automaticValues = new Map<string, string>();
   const consent = { enabled: true, allowTraining: true };
   const conversation = {
     prompt: 'Explain photosynthesis simply.',
@@ -183,9 +184,18 @@ describe('automatic conversation learning', () => {
   };
 
   beforeEach(() => {
-    values.clear();
+    automaticValues.clear();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => automaticValues.get(key) ?? null,
+        setItem: (key: string, value: string) => { automaticValues.set(key, value); },
+        removeItem: (key: string) => { automaticValues.delete(key); },
+      },
+    });
     saveAdaptiveLearningPreferences(consent);
   });
+
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('captures a completed reply automatically when both consents are enabled', () => {
     const candidate = createAutomaticTrainingCandidate(
