@@ -86,7 +86,11 @@ function ApiKeyInput({
   const [error, setError] = useState('');
   const desktopKeyStorage = isTauri();
   const serverToolStorage = !desktopKeyStorage && !!toolName;
-  const canManage = desktopKeyStorage || serverToolStorage;
+  // Browser Gemini keys are stored only in sessionStorage and are used by
+  // the direct Personal Cloud connection. Other server credentials remain
+  // unavailable in the hosted browser because they must not be sent to Gast.
+  const browserGeminiStorage = !desktopKeyStorage && !toolName && keyName === 'GEMINI_API_KEY';
+  const canManage = desktopKeyStorage || serverToolStorage || browserGeminiStorage;
 
   const refresh = useCallback(async () => {
     if (!canManage) {
@@ -94,6 +98,10 @@ function ApiKeyInput({
       return;
     }
     try {
+      if (browserGeminiStorage) {
+        setHasKey(!!readPersonalCloudKey('gemini'));
+        return;
+      }
       const status = desktopKeyStorage
         ? await getCloudKeyStatus()
         : await fetchToolCredentialStatus(toolName!);
@@ -101,7 +109,7 @@ function ApiKeyInput({
     } catch {
       setHasKey(false);
     }
-  }, [canManage, desktopKeyStorage, keyName, toolName]);
+  }, [canManage, desktopKeyStorage, browserGeminiStorage, keyName, toolName]);
 
   useEffect(() => {
     void refresh();
@@ -116,6 +124,8 @@ function ApiKeyInput({
     try {
       if (desktopKeyStorage) {
         await saveCloudKey(keyName, next);
+      } else if (browserGeminiStorage) {
+        savePersonalCloudKey('gemini', next);
       } else if (toolName) {
         await saveToolCredentials(toolName, { [keyName]: next });
       } else {
@@ -136,6 +146,8 @@ function ApiKeyInput({
     try {
       if (desktopKeyStorage) {
         await saveCloudKey(keyName, '');
+      } else if (browserGeminiStorage) {
+        removePersonalCloudKey('gemini');
       } else if (toolName) {
         await deleteToolCredential(toolName, keyName);
       } else {
@@ -369,7 +381,9 @@ export function SettingsPage() {
       if (connectionMode === 'personal-cloud') {
         if (connectionKey.trim()) savePersonalCloudKey(connectionProvider, connectionKey);
         const existing = readInferenceConnection();
-        const hasKey = !!connectionKey.trim() || (!!existing && existing.provider === connectionProvider && connectionHasKey);
+        const hasKey = !!connectionKey.trim() ||
+          !!readPersonalCloudKey(connectionProvider) ||
+          (!!existing && existing.provider === connectionProvider && connectionHasKey);
         if (!hasKey) throw new Error('Enter your provider API key for this browser session.');
         saveInferenceConnection({ mode: 'personal-cloud', provider: connectionProvider, model: connectionModel.trim(), ...(connectionProvider === 'openai-compatible' ? { baseUrl: connectionUrl.trim() } : {}) });
         setConnectionHasKey(true);
