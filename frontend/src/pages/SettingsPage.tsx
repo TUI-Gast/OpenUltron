@@ -40,7 +40,7 @@ import {
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
-import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
+import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, providerForKeyName, defaultProviderBaseUrl, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -89,8 +89,9 @@ function ApiKeyInput({
   // Browser Gemini keys are stored only in sessionStorage and are used by
   // the direct Personal Cloud connection. Other server credentials remain
   // unavailable in the hosted browser because they must not be sent to Gast.
-  const browserGeminiStorage = !desktopKeyStorage && !toolName && keyName === 'GEMINI_API_KEY';
-  const canManage = desktopKeyStorage || serverToolStorage || browserGeminiStorage;
+  const browserProvider = !toolName ? providerForKeyName(keyName) : null;
+  const browserProviderStorage = !desktopKeyStorage && !toolName && !!browserProvider;
+  const canManage = desktopKeyStorage || serverToolStorage || browserProviderStorage;
 
   const refresh = useCallback(async () => {
     if (!canManage) {
@@ -98,8 +99,8 @@ function ApiKeyInput({
       return;
     }
     try {
-      if (browserGeminiStorage) {
-        setHasKey(!!readPersonalCloudKey('gemini'));
+      if (browserProviderStorage && browserProvider) {
+        setHasKey(!!readPersonalCloudKey(browserProvider));
         return;
       }
       const status = desktopKeyStorage
@@ -109,7 +110,7 @@ function ApiKeyInput({
     } catch {
       setHasKey(false);
     }
-  }, [canManage, desktopKeyStorage, browserGeminiStorage, keyName, toolName]);
+  }, [canManage, desktopKeyStorage, browserProviderStorage, browserProvider, keyName, toolName]);
 
   useEffect(() => {
     void refresh();
@@ -124,8 +125,8 @@ function ApiKeyInput({
     try {
       if (desktopKeyStorage) {
         await saveCloudKey(keyName, next);
-      } else if (browserGeminiStorage) {
-        savePersonalCloudKey('gemini', next);
+      } else if (browserProviderStorage && browserProvider) {
+        savePersonalCloudKey(browserProvider, next);
       } else if (toolName) {
         await saveToolCredentials(toolName, { [keyName]: next });
       } else {
@@ -146,8 +147,8 @@ function ApiKeyInput({
     try {
       if (desktopKeyStorage) {
         await saveCloudKey(keyName, '');
-      } else if (browserGeminiStorage) {
-        removePersonalCloudKey('gemini');
+      } else if (browserProviderStorage && browserProvider) {
+        removePersonalCloudKey(browserProvider);
       } else if (toolName) {
         await deleteToolCredential(toolName, keyName);
       } else {
@@ -170,7 +171,7 @@ function ApiKeyInput({
         value={value}
         onChange={e => setValue(e.target.value)}
         onBlur={() => { if (value.trim()) void save(value); }}
-        placeholder={hasKey ? (desktopKeyStorage ? 'Saved in secure storage' : 'Saved by local server') : placeholder}
+        placeholder={hasKey ? (desktopKeyStorage ? 'Saved in secure storage' : browserProviderStorage ? 'Saved for this browser session' : 'Saved by local server') : placeholder}
         disabled={!canManage}
         className="w-48 px-2 py-1 rounded text-xs"
         style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
@@ -195,7 +196,8 @@ function CloudProviderStatus({ label, keyName }: { label: string; keyName: strin
 
   const refresh = useCallback(async () => {
     if (!desktopKeyStorage) {
-      setHasKey(false);
+      const provider = providerForKeyName(keyName);
+      setHasKey(!!provider && !!readPersonalCloudKey(provider));
       return;
     }
     try {
@@ -372,7 +374,7 @@ export function SettingsPage() {
   const [connectionMode, setConnectionMode] = useState<InferenceMode>(() => readInferenceConnection()?.mode ?? 'personal-cloud');
   const [connectionProvider, setConnectionProvider] = useState<PersonalCloudProvider>(() => readInferenceConnection()?.provider ?? 'gemini');
   const [connectionModel, setConnectionModel] = useState(() => readInferenceConnection()?.model ?? 'gemini-2.5-flash');
-  const [connectionUrl, setConnectionUrl] = useState(() => readInferenceConnection()?.baseUrl ?? 'http://localhost:1234/v1');
+  const [connectionUrl, setConnectionUrl] = useState(() => readInferenceConnection()?.baseUrl ?? defaultProviderBaseUrl(readInferenceConnection()?.provider ?? 'gemini'));
   const [connectionKey, setConnectionKey] = useState('');
   const [connectionHasKey, setConnectionHasKey] = useState(() => !!readInferenceConnection()?.provider && !!(readInferenceConnection()?.provider && readPersonalCloudKey(readInferenceConnection()!.provider!)));
   const [connectionMessage, setConnectionMessage] = useState('');
@@ -385,7 +387,7 @@ export function SettingsPage() {
           !!readPersonalCloudKey(connectionProvider) ||
           (!!existing && existing.provider === connectionProvider && connectionHasKey);
         if (!hasKey) throw new Error('Enter your provider API key for this browser session.');
-        saveInferenceConnection({ mode: 'personal-cloud', provider: connectionProvider, model: connectionModel.trim(), ...(connectionProvider === 'openai-compatible' ? { baseUrl: connectionUrl.trim() } : {}) });
+        saveInferenceConnection({ mode: 'personal-cloud', provider: connectionProvider, model: connectionModel.trim(), ...(connectionUrl.trim() ? { baseUrl: connectionUrl.trim() } : {}) });
         setConnectionHasKey(true);
       } else {
         saveInferenceConnection({ mode: 'local-ai', provider: 'openai-compatible', model: connectionModel.trim(), baseUrl: connectionUrl.trim() });
@@ -688,11 +690,14 @@ export function SettingsPage() {
               {connectionMode === 'personal-cloud' ? (
                 <>
                   <SettingRow label="Provider">
-                    <select value={connectionProvider} onChange={e => { setConnectionProvider(e.target.value as PersonalCloudProvider); setConnectionHasKey(false); setConnectionMessage(''); }}
+                    <select value={connectionProvider} onChange={e => { const provider = e.target.value as PersonalCloudProvider; setConnectionProvider(provider); setConnectionHasKey(!!readPersonalCloudKey(provider)); setConnectionUrl(defaultProviderBaseUrl(provider)); setConnectionModel(({ gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', openrouter: 'openrouter/auto', atlascloud: '', 'openai-compatible': '' } as Record<PersonalCloudProvider, string>)[provider]); setConnectionMessage(''); }}
                       className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                       style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
                       <option value="gemini">Google Gemini</option>
-                      <option value="openai-compatible">OpenAI-compatible cloud</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="anthropic">Anthropic Claude</option>
+                      <option value="openrouter">OpenRouter</option>
+                      <option value="atlascloud">Atlas Cloud</option>
                     </select>
                   </SettingRow>
                   <SettingRow label="Model" description="Use the exact model ID supported by your provider.">
@@ -700,8 +705,8 @@ export function SettingsPage() {
                       className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                       style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
                   </SettingRow>
-                  {connectionProvider === 'openai-compatible' && (
-                    <SettingRow label="Provider endpoint" description="Base URL ending in /v1, e.g. your provider's API endpoint.">
+                  {!['gemini', 'anthropic'].includes(connectionProvider) && (
+                    <SettingRow label="Provider endpoint" description="API base URL ending in /v1. OpenAI and OpenRouter are prefilled; enter Atlas Cloud's endpoint from its provider dashboard.">
                       <input value={connectionUrl} onChange={e => setConnectionUrl(e.target.value)} placeholder="https://api.example.com/v1"
                         className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                         style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
