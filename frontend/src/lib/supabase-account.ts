@@ -19,8 +19,9 @@ type AuthResponse = {
   error?: string;
 };
 
-const SESSION_STORAGE_KEY = 'openultron.supabase.session.v1';
 const PROVIDER = 'google-gemini';
+let cachedSession: SupabaseAccountSession | null = null;
+let sessionLoaded = false;
 
 function headers(accessToken?: string, extra: Record<string, string> = {}) {
   return {
@@ -38,21 +39,35 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-function persistSession(session: SupabaseAccountSession | null) {
-  if (typeof localStorage === 'undefined') return;
-  if (session) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-  else localStorage.removeItem(SESSION_STORAGE_KEY);
+async function persistSession(session: SupabaseAccountSession | null): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('set_supabase_session', {
+    session: session ? JSON.stringify(session) : null,
+  });
+  cachedSession = session;
+  sessionLoaded = true;
 }
 
-export function readSupabaseSession(): SupabaseAccountSession | null {
-  if (typeof localStorage === 'undefined') return null;
+async function loadSupabaseSession(): Promise<SupabaseAccountSession | null> {
+  if (sessionLoaded) return cachedSession;
+  const { invoke } = await import('@tauri-apps/api/core');
+  const raw = await invoke<string | null>('get_supabase_session');
+  if (!raw) {
+    cachedSession = null;
+    sessionLoaded = true;
+    return null;
+  }
   try {
-    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
     const value = JSON.parse(raw) as SupabaseAccountSession;
-    if (!value.access_token || !value.refresh_token || !value.user?.id) return null;
+    if (!value.access_token || !value.refresh_token || !value.user?.id) {
+      await persistSession(null);
+      return null;
+    }
+    cachedSession = value;
+    sessionLoaded = true;
     return value;
   } catch {
+    await persistSession(null);
     return null;
   }
 }
@@ -81,7 +96,7 @@ export async function signUpSupabaseAccount(email: string, password: string) {
     return { session: null, needsEmailConfirmation: true };
   }
   const session = sessionFromAuth(data);
-  persistSession(session);
+  await persistSession(session);
   return { session, needsEmailConfirmation: false };
 }
 
@@ -93,7 +108,7 @@ export async function signInSupabaseAccount(email: string, password: string) {
   });
   const data = await parseResponse<AuthResponse>(response);
   const session = sessionFromAuth(data);
-  persistSession(session);
+  await persistSession(session);
   return session;
 }
 
@@ -105,11 +120,11 @@ export async function signOutSupabaseAccount() {
       headers: headers(session.access_token),
     });
   }
-  persistSession(null);
+  await persistSession(null);
 }
 
 export async function getFreshSupabaseSession(): Promise<SupabaseAccountSession | null> {
-  const current = readSupabaseSession();
+  const current = await loadSupabaseSession();
   if (!current) return null;
   if (current.expires_at > Date.now() + 60_000) return current;
 
@@ -121,10 +136,10 @@ export async function getFreshSupabaseSession(): Promise<SupabaseAccountSession 
   try {
     const data = await parseResponse<AuthResponse>(response);
     const refreshed = sessionFromAuth(data);
-    persistSession(refreshed);
+    await persistSession(refreshed);
     return refreshed;
   } catch {
-    persistSession(null);
+    await persistSession(null);
     return null;
   }
 }
