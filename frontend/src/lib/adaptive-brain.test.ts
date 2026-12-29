@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createTrainingCandidate,
+  approveTrainingCandidate,
+  clearTrainingCandidates,
+  createTrainingCandidate,
+  exportApprovedTrainingExamples,
   isTrainingCandidateApproved,
+  readAdaptiveLearningPreferences,
+  readTrainingCandidates,
   recommendLocalModel,
+  saveAdaptiveLearningPreferences,
+  storeTrainingCandidate,
 } from './adaptive-brain';
 
 describe('recommendLocalModel', () => {
@@ -100,5 +108,60 @@ describe('createTrainingCandidate', () => {
     const candidate = createTrainingCandidate(conversation, consent)!;
     expect(isTrainingCandidateApproved(candidate, false)).toBe(false);
     expect(isTrainingCandidateApproved(candidate, true)).toBe(true);
+  });
+});
+
+
+describe('local adaptive-learning consent and review storage', () => {
+  const values = new Map<string, string>();
+
+  beforeEach(() => {
+    values.clear();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => { values.set(key, value); },
+        removeItem: (key: string) => { values.delete(key); },
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('starts disabled and never stores candidates without both consents', () => {
+    expect(readAdaptiveLearningPreferences()).toEqual({ enabled: false, allowTraining: false });
+    const candidate = createTrainingCandidate(conversation, consent)!;
+    expect(storeTrainingCandidate(candidate)).toBe(false);
+    expect(readTrainingCandidates()).toHaveLength(0);
+  });
+
+  it('stores only explicitly approved examples in a training export', () => {
+    saveAdaptiveLearningPreferences({ enabled: true, allowTraining: true });
+    const candidate = createTrainingCandidate(conversation, consent)!;
+    expect(storeTrainingCandidate(candidate)).toBe(true);
+    expect(exportApprovedTrainingExamples()).toBe('');
+    expect(approveTrainingCandidate(candidate.id)).toBe(true);
+    const exported = exportApprovedTrainingExamples();
+    expect(exported).toContain('"role":"user"');
+    expect(exported).toContain('Explain photosynthesis simply.');
+    expect(exported.split('\\n')).toHaveLength(1);
+  });
+
+  it('clears saved candidates when either consent is withdrawn', () => {
+    saveAdaptiveLearningPreferences({ enabled: true, allowTraining: true });
+    const candidate = createTrainingCandidate(conversation, consent)!;
+    expect(storeTrainingCandidate(candidate)).toBe(true);
+    saveAdaptiveLearningPreferences({ enabled: true, allowTraining: false });
+    expect(readTrainingCandidates()).toHaveLength(0);
+  });
+
+  it('clears all candidates when the user disables learning', () => {
+    saveAdaptiveLearningPreferences({ enabled: true, allowTraining: true });
+    const candidate = createTrainingCandidate(conversation, consent)!;
+    storeTrainingCandidate(candidate);
+    clearTrainingCandidates();
+    expect(readTrainingCandidates()).toHaveLength(0);
   });
 });
