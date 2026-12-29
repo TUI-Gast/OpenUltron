@@ -87,11 +87,12 @@ export function SupabaseAccountPanel() {
     if (vaultPassphrase.length < 12) { setError('Vault passphrase must be at least 12 characters. Keep it safe: it cannot be reset by Supabase.'); return; }
     setBusy(true); setError(''); setMessage('');
     try {
+      // Prepare the encrypted backup before changing either stored copy.
+      const encrypted = await encryptProviderCredential(apiKey.trim(), vaultPassphrase);
       // Save locally first. A failed cloud backup must never leave the user
       // believing the only copy is safely backed up when the local save failed.
       await saveCloudKey('GEMINI_API_KEY', apiKey.trim());
       window.dispatchEvent(new Event('openjarvis-cloud-key-status-changed'));
-      const encrypted = await encryptProviderCredential(apiKey.trim(), vaultPassphrase);
       try {
         await saveEncryptedGeminiCredential(session, encrypted);
         setHasBackup(true);
