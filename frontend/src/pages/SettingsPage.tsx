@@ -86,9 +86,8 @@ function ApiKeyInput({
   const [error, setError] = useState('');
   const desktopKeyStorage = isTauri();
   const serverToolStorage = !desktopKeyStorage && !!toolName;
-  // Browser Gemini keys are stored only in sessionStorage and are used by
-  // the direct Personal Cloud connection. Other server credentials remain
-  // unavailable in the hosted browser because they must not be sent to Gast.
+  // Supported cloud-provider keys are stored only in this browser session and
+  // are sent directly to the selected provider, never to the Gast backend.
   const browserProvider = !toolName ? providerForKeyName(keyName) : null;
   const browserProviderStorage = !desktopKeyStorage && !toolName && !!browserProvider;
   const canManage = desktopKeyStorage || serverToolStorage || browserProviderStorage;
@@ -698,6 +697,7 @@ export function SettingsPage() {
                       <option value="anthropic">Anthropic Claude</option>
                       <option value="openrouter">OpenRouter</option>
                       <option value="atlascloud">Atlas Cloud</option>
+                      <option value="openai-compatible">Custom OpenAI-compatible</option>
                     </select>
                   </SettingRow>
                   <SettingRow label="Model" description="Use the exact model ID supported by your provider.">
