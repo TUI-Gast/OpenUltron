@@ -10,7 +10,7 @@ import {
   getCloudKeyStatus,
   saveCloudKey,
 } from '../lib/api';
-import { readPersonalCloudKey, savePersonalCloudKey, removePersonalCloudKey, saveInferenceConnection, readInferenceConnection, defaultProviderBaseUrl, providerForKeyName, type PersonalCloudProvider } from '../lib/inference-providers';
+import { readPersonalCloudKey, savePersonalCloudKey, removePersonalCloudKey, saveInferenceConnection, readInferenceConnection, defaultProviderBaseUrl, type PersonalCloudProvider } from '../lib/inference-providers';
 
 /** Popular models that users can download from the catalogue. */
 const CATALOGUE_MODELS = [
