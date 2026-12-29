@@ -237,6 +237,7 @@ export function ChatArea() {
                   key={msg.id}
                   message={msg}
                   isLive={isLastAssistant && isCurrentChatStreaming}
+                  previousUserPrompt={msg.role === 'assistant' ? [...messages.slice(0, i)].reverse().find((item) => item.role === 'user')?.content || '' : ''}
                 />
               );
             })}
