@@ -139,7 +139,6 @@ class GastBrainWorker:
             }
 
     def latest_report(self) -> dict[str, Any]:
-        reports = sorted(self.reports_dir.glob("*.json"), reverse=True)
         run_reports = sorted(self.versions_dir.glob("*/run-report.json"), reverse=True)
         if run_reports:
             return {"available": True, **read_json(run_reports[0])}
