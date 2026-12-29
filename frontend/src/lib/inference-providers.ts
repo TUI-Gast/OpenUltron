@@ -92,7 +92,7 @@ export function saveInferenceConnection(connection: InferenceConnection): void {
   const storage = storageAvailable('localStorage');
   if (!storage) throw new Error('Browser storage is unavailable.');
   const normalized = endpoint
-    ? { ...connection, baseUrl: endpoint.replace(/\\/+$/, '') }
+    ? { ...connection, baseUrl: endpoint.replace(/\/+$/, '') }
     : connection;
   storage.setItem(CONNECTION_KEY, JSON.stringify(normalized));
 }
