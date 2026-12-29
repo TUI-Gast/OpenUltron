@@ -20,7 +20,8 @@ def read_benchmark():
 def test_v03_datasets_are_varied_and_have_no_exact_prompt_or_response_overlap():
     training = load_prompt_response_jsonl(TRAIN)
     benchmark = read_benchmark()
-    norm = lambda value: " ".join(value.casefold().split())
+    def norm(value):
+        return " ".join(value.casefold().split())
     assert len(training) >= 30
     assert len(benchmark) >= 20
     assert len({norm(row["prompt"]) for row in training}).is_disjoint(
