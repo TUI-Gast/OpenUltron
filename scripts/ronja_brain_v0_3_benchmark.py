@@ -97,9 +97,11 @@ def main() -> None:
         torch.use_deterministic_algorithms(True)
 
     training_pool = load_prompt_response_jsonl(TRAIN_PATH)
-    benchmark = json.loads("[" + ",".join(
-        BENCHMARK_PATH.read_text(encoding="utf-8").splitlines()
-    ) + "]")
+    benchmark = [
+        json.loads(line)
+        for line in BENCHMARK_PATH.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     if len(benchmark) < 12:
         raise ValueError("fixed benchmark must contain at least 12 examples")
     required = {"id", "category", "prompt", "response"}
