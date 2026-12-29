@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import threading
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from scripts.gast_brain.local_worker import GastBrainWorker, validate_interaction
+from scripts.gast_brain.local_worker import GastBrainWorker, make_handler, validate_interaction
 
 
 def example(index: int) -> dict[str, str]:
@@ -114,3 +117,60 @@ def test_first_promotion_can_roll_back_to_unchanged_base(worker: GastBrainWorker
     restored = worker.rollback()
     assert restored["active_version"] is None
     assert restored["previous_version"] == version
+
+
+def test_local_http_bridge_requires_token_and_allowlisted_origin(tmp_path: Path) -> None:
+    model = tmp_path / "model"
+    model.mkdir()
+    worker = GastBrainWorker(model, tmp_path / "data")
+    worker.set_consent(True)
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        make_handler(worker, "t" * 48, {"https://gast.example"}),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        connection.request("GET", "/v1/status", headers={
+            "Host": "127.0.0.1:8765",
+            "Origin": "https://gast.example",
+            "Authorization": "Bearer " + "t" * 48,
+        })
+        response = connection.getresponse()
+        assert response.status == 200
+        assert response.getheader("Access-Control-Allow-Origin") == "https://gast.example"
+        connection.close()
+
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        connection.request("GET", "/v1/status", headers={
+            "Host": "127.0.0.1:8765",
+            "Origin": "https://gast.example",
+            "Authorization": "Bearer wrong",
+        })
+        assert connection.getresponse().status == 401
+        connection.close()
+
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        connection.request("GET", "/v1/status", headers={
+            "Host": "127.0.0.1:8765",
+            "Origin": "https://not-allowed.example",
+            "Authorization": "Bearer " + "t" * 48,
+        })
+        assert connection.getresponse().status == 403
+        connection.close()
+
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        connection.request("OPTIONS", "/v1/interactions", headers={
+            "Host": "127.0.0.1:8765",
+            "Origin": "https://gast.example",
+            "Access-Control-Request-Private-Network": "true",
+        })
+        response = connection.getresponse()
+        assert response.status == 204
+        assert response.getheader("Access-Control-Allow-Private-Network") == "true"
+        connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
