@@ -24,6 +24,8 @@ jobs:
           python-version: "3.11"
       - name: Install test runner
         run: python -m pip install --upgrade pip pytest
+      - name: Install repository package without heavyweight runtime dependencies
+        run: python -m pip install -e . --no-deps
       - name: Run Gast Brain unit tests
         run: >-
           python -m pytest -q
