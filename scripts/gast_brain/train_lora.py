@@ -124,7 +124,6 @@ def main() -> int:
             from transformers import (
                 AutoModelForCausalLM,
                 AutoTokenizer,
-                DataCollatorForLanguageModeling,
                 Trainer,
                 TrainingArguments,
             )
@@ -233,11 +232,11 @@ def main() -> int:
         model.save_pretrained(str(output_path / "adapter"))
         tokenizer.save_pretrained(str(output_path / "adapter"))
         manifest = {
-            "name": "Gast Brain V0.2 LoRA adapter",
+            "name": "Gast Brain local LoRA adapter",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "base_model_local_path": str(model_path),
             "dataset_sha256": dataset_hash,
-            "approved_example_count": len(examples),
+            "training_example_count": len(examples),
             "epochs": args.epochs,
             "learning_rate": args.learning_rate,
             "max_length": args.max_length,
