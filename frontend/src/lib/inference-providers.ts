@@ -110,7 +110,7 @@ export async function fetchProviderModels(
       },
     });
   } else {
-    const endpoint = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\\/+$/, '');
+    const endpoint = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\/+$/, '');
     if (!endpoint) throw new Error('Enter the provider API base URL first.');
     response = await fetch(`${endpoint}/models`, {
       headers: { Authorization: `Bearer ${apiKey}` },
@@ -124,7 +124,7 @@ export async function fetchProviderModels(
   const ids = provider === 'gemini'
     ? (payload.models || [])
       .filter(model => !model.supportedGenerationMethods || model.supportedGenerationMethods.includes('generateContent'))
-      .map(model => (model.name || '').replace(/^models\\//, ''))
+      .map(model => (model.name || '').replace(/^models\//, ''))
     : (payload.data || []).map(model => model.id || '');
   return [...new Set(ids.filter(Boolean))].sort();
 }
