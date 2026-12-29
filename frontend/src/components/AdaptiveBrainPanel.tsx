@@ -88,13 +88,13 @@ export function AdaptiveBrainPanel() {
       <div>
         <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Gast Adaptive Brain</h3>
         <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
-          Gast can prepare learning examples from conversations only when you enable both switches and explicitly rate or correct a reply.
+          When both switches are enabled, Gast automatically queues eligible completed replies locally for its next training cycle. You can inspect the learning queue each morning.
         </p>
       </div>
       <div className="flex items-center justify-between gap-4 py-2" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
         <div>
           <div className="text-sm" style={{ color: 'var(--color-text)' }}>Conversation learning</div>
-          <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Allow this device to create review candidates from replies you mark helpful or correct.</div>
+          <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Automatically capture eligible completed conversations on this device.</div>
         </div>
         <Toggle checked={preferences.enabled} label="Conversation learning"
           onChange={(enabled) => updatePreferences({ enabled, allowTraining: enabled && preferences.allowTraining })} />
@@ -102,13 +102,13 @@ export function AdaptiveBrainPanel() {
       <div className="flex items-center justify-between gap-4 py-2" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
         <div>
           <div className="text-sm" style={{ color: 'var(--color-text)' }}>Allow fine-tuning use</div>
-          <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Separately consent to using examples you approve in a future fine-tuning dataset.</div>
+          <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Allow automatically captured examples to be used in local fine-tuning batches.</div>
         </div>
         <Toggle checked={preferences.allowTraining} label="Allow fine-tuning use" disabled={!preferences.enabled}
           onChange={(allowTraining) => updatePreferences({ ...preferences, allowTraining })} />
       </div>
       <div className="rounded-lg p-3 text-xs" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>
-        Privacy: examples stay in this browser/device's local storage. They are not uploaded or shared. Browser storage is not encrypted. Turning off either consent clears the saved candidate queue. This is a first-pass privacy filter, not guaranteed anonymization.
+        Privacy: eligible examples stay in this browser/device's local storage and are not uploaded by this feature. Browser storage is not encrypted. Turning off either consent clears the queue. Filters are first-pass checks, not guaranteed anonymization. Automatic capture does not mean every answer is correct; inspect the daily report and compare each new adapter before using it.
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -117,7 +117,7 @@ export function AdaptiveBrainPanel() {
             {recommendation.label} · {capabilities.runtime} · {capabilities.webGpuAvailable ? 'WebGPU available' : 'WebGPU unavailable or unreported'}
           </div>
           <div className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>
-            Recommendation only. Gast will not download or switch models automatically; actual model loading must be probed first.
+            Recommendation only. Training still requires the separate local desktop training service; this browser queue does not run Python fine-tuning.
           </div>
         </div>
         <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}>
@@ -151,10 +151,10 @@ export function AdaptiveBrainPanel() {
                 style={{ border: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-                    {candidate.reason === 'user-correction' ? 'Your correction' : 'Marked helpful'} · {candidate.sourceModelId}
+                    {candidate.reason === 'automatic-conversation' ? 'Automatic capture' : candidate.reason === 'user-correction' ? 'Your correction' : 'Marked helpful'} · {candidate.sourceModelId}
                   </span>
                   <span className="text-[11px]" style={{ color: candidate.approved ? 'var(--color-success)' : 'var(--color-text-secondary)' }}>
-                    {candidate.approved ? 'Approved' : 'Needs review'}
+                    {candidate.automatic ? 'Queued for training' : candidate.approved ? 'Approved' : 'Needs review'}
                   </span>
                 </div>
                 <label className="block text-xs" style={{ color: 'var(--color-text-secondary)' }}>Question
@@ -175,7 +175,7 @@ export function AdaptiveBrainPanel() {
                     <button type="button" onClick={() => setEditing((current) => ({ ...current, [candidate.id]: { prompt: candidate.prompt, answer: candidate.answer } }))}
                       className="text-xs px-2 py-1 rounded cursor-pointer" style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>Edit</button>
                   )}
-                  {!candidate.approved && !isEditing && (
+                  {!candidate.approved && !candidate.automatic && !isEditing && (
                     <button type="button" onClick={() => approve(candidate)} className="text-xs px-2 py-1 rounded cursor-pointer"
                       style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Approve for training</button>
                   )}
