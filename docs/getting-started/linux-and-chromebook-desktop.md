@@ -1,4 +1,4 @@
-# Gast Desktop on Linux and Chromebooks
+# Gast Desktop on Linux and Gast on Chromebooks
 
 Gast Desktop is built with Tauri for Linux x86_64. The desktop release workflow already builds the Linux package and publishes Debian `.deb` and AppImage downloads alongside the other desktop installers.
 
@@ -22,29 +22,33 @@ chmod +x ./Ultron_*_amd64.AppImage
 ./Ultron_*_amd64.AppImage
 ```
 
-## Chromebooks (ChromeOS)
+## Chromebooks (ChromeOS) — no Linux required
 
-ChromeOS does not run Tauri desktop applications natively. On supported Chromebooks, Gast Desktop can run inside ChromeOS's Linux development environment (Crostini):
+The Chromebook route is the **Gast web app installed as a Progressive Web App (PWA)**. It uses ChromeOS and Chrome only: no Linux development environment, Terminal, Developer Mode, .deb, or AppImage.
 
-1. Open **Settings → About ChromeOS → Developers**.
-2. Find **Linux development environment** and choose **Set up**. If this option is missing or disabled, the Chromebook may be managed by a school or organization; its administrator controls whether Linux can be enabled.
-3. After Linux is ready, open the Linux Terminal.
-4. Download the Linux **`.deb`** build from the [desktop releases](https://github.com/TUI-Gast/OpenUltron/releases) into the Linux files area. If the browser saved it to Downloads, use the Files app to copy it into **Linux files**.
-5. In Terminal, install it (replace the filename with the exact downloaded name):
+Once a supported HTTPS Gast web deployment is available:
 
-   ```bash
-   sudo apt install ./Ultron_amd64.deb
-   ```
+1. Open the Gast website in **Google Chrome**.
+2. If Chrome shows the **Install Gast** button inside the app, click it and confirm **Install**.
+3. If the button is not shown, open Chrome's **⋮** menu and choose **Install page as app** or **Install Gast** (wording depends on ChromeOS version).
+4. Open **Gast** from the ChromeOS Launcher. Chrome runs it in its own app window and can pin it to the shelf.
 
-6. Open **Gast** from the ChromeOS launcher, usually under the Linux apps folder.
+The install button uses Chrome's native beforeinstallprompt event and appears only when Chrome considers the site installable. The PWA manifest and app icons are included in the frontend.
 
-### Device compatibility
+**Important backend requirement:** installing the PWA installs the web interface, not the Python Ultron server. A working Chromebook experience also requires Gast to be served from an HTTPS deployment with its API endpoints available on the same origin (or a correctly configured secure API origin). The current development setup proxies API requests to a local Ultron process; a static frontend-only host will open the interface but will not make AI chat work. Do not enter a localhost API URL in a hosted Chromebook app—localhost would refer to the Chromebook itself.
 
-- The current automated Linux desktop release is **x86_64 / amd64**.
-- This covers most Intel- and AMD-based Linux laptops and Chromebooks.
-- ARM64 Chromebooks are **not covered by the current Linux desktop build**. Do not try to install the amd64 package on an ARM Chromebook.
-- Linux development environment availability depends on the Chromebook model, ChromeOS version, available storage, and device-management policy.
-- If Linux cannot be enabled, use the OpenUltron web app in Chrome where available; that is separate from the native desktop application.
+**Current status:** PWA installation support is being prepared on the feature branch. This does not mean a public Chromebook URL has been deployed or that hosted AI/API functionality has been verified.
+
+## Optional Linux desktop route
+
+The native Tauri app can still be used inside ChromeOS's Linux development environment on supported devices, but this is optional and is not the recommended route for a Chromebook user who cannot or does not want to enable Linux.
+
+1. Open **Settings → About ChromeOS → Developers** and set up **Linux development environment** if your device administrator permits it.
+2. Download the Linux **.deb** package from the [desktop releases](https://github.com/TUI-Gast/OpenUltron/releases).
+3. Install it from the Linux Terminal with `sudo apt install ./Ultron_amd64.deb`, using the exact downloaded filename.
+4. Launch Gast from the ChromeOS Launcher under Linux apps.
+
+The automated Linux desktop release is **x86_64 / amd64**. ARM64 Chromebooks are not covered by this package.
 
 ## Notes
 
