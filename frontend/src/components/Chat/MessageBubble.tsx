@@ -134,7 +134,11 @@ export function MessageBubble({ message, isLive = false, previousUserPrompt = ''
     }, consent, message.id);
     if (!candidate) return;
     try {
-      if (storeTrainingCandidate(candidate)) {\n        void pushTrainingCandidateToLocalWorker(candidate).catch(() => {\n          // The browser queue remains intact; sync can retry when the local worker is available.\n        });\n      }
+      if (storeTrainingCandidate(candidate)) {
+        void pushTrainingCandidateToLocalWorker(candidate).catch(() => {
+          // The browser queue remains intact; sync can retry when the local worker is available.
+        });
+      }
     } catch {
       // Learning is best-effort: a full or unavailable local store must never
       // interrupt chat or change the assistant's completed response.
