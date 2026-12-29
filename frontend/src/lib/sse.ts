@@ -1,5 +1,5 @@
 import type { ResearchEvent, SSEEvent } from '../types';
-import { getBase, authHeaders } from './api';
+import { getBase, authHeaders, isTauri } from './api';
 import { timeZoneHeaders } from './timezone';
 import { readSSEEvents } from './sse-parser';
 import { readInferenceConnection, readPersonalCloudKey, defaultProviderBaseUrl } from './inference-providers';
@@ -74,6 +74,13 @@ export async function* streamConfiguredChat(
   request: ChatRequest,
   signal?: AbortSignal,
 ): AsyncGenerator<SSEEvent> {
+  // Desktop builds keep provider credentials in the secure backend store and use its authenticated relay.
+  // Browser builds use direct provider requests with session-only keys.
+  if (isTauri()) {
+    yield* streamChat(request, signal);
+    return;
+  }
+
   const connection = readInferenceConnection();
   if (!connection) {
     yield* streamChat(request, signal);
@@ -100,7 +107,10 @@ export async function* streamConfiguredChat(
       }),
       signal,
     });
-    if (!response.ok) throw new Error(`Gemini request failed: ${response.status}`);
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(`Gemini request failed: ${response.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`);
+    }
     if (!response.body) throw new Error('Gemini returned an empty response stream.');
     for await (const event of readSSEEvents(response)) {
       if (event.data === '[DONE]') return;
@@ -143,6 +153,9 @@ export async function* streamConfiguredChat(
     for await (const event of readSSEEvents(response)) {
       if (event.data === '[DONE]') return;
       const chunk = JSON.parse(event.data);
+      if (event.event === 'error' || chunk.type === 'error') {
+        throw new Error(chunk.error?.message || 'Anthropic returned a streaming error.');
+      }
       if ((event.event === 'content_block_delta' || chunk.type === 'content_block_delta') &&
           chunk.delta?.type === 'text_delta' && chunk.delta.text) {
         yield { event: undefined, data: JSON.stringify({ choices: [{ delta: { content: chunk.delta.text } }] }) };
