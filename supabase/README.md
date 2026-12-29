@@ -8,7 +8,7 @@ Email/password authentication uses Supabase Auth's built-in email provider. The 
 
 The `user_provider_credentials` table stores only client-encrypted Gemini credentials. Encryption happens on the device with AES-256-GCM; the encryption key is derived from a user-held vault passphrase using PBKDF2-SHA-256 (310,000 iterations). The passphrase and plaintext Gemini key are never sent to Supabase. Users must retain the vault passphrase to restore a backup.
 
-The table has RLS enabled and grants authenticated users access only to rows where `user_id = auth.uid()`. Anonymous access is revoked. The local Gemini key is also stored in the desktop app's existing OS secure-storage path. The custom OpenAI-compatible inference source settings are not synchronized or modified.
+The table has RLS enabled and grants authenticated users access only to rows where `user_id = auth.uid()`. Anonymous access is revoked. The local Gemini key is also stored in the desktop app's existing OS secure-storage path. Supabase access and refresh tokens are stored separately in the OS credential store, not browser `localStorage`. The custom OpenAI-compatible inference source settings are not synchronized or modified.
 
 ## Database SQL
 
@@ -38,9 +38,6 @@ create policy "Users manage only their own encrypted provider credentials"
   to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
-
-create index if not exists user_provider_credentials_updated_at_idx
-  on public.user_provider_credentials (updated_at desc);
 ```
 
 ## Authentication
@@ -53,4 +50,5 @@ The app offers optional email/password account creation and sign-in. If email co
 - Do not store plaintext Gemini keys in Postgres.
 - The encrypted backup cannot be recovered if the vault passphrase is lost.
 - The local OS secure store remains the source used by the local inference engine.
+- Supabase session tokens are kept in a separate OS credential-store entry; they are not persisted in browser storage.
 - Custom inference URL/model/engine/API-key settings remain local and separate.
