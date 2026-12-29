@@ -1,9 +1,9 @@
-{"prompt":"The Sun's height changes. Low Sun gives long shadows; high Sun gives short shadows.","response":"The Sun appears at different heights in the sky. A lower Sun makes longer shadows, while a higher Sun makes shorter shadows."}
+{"prompt":"Why do shadows change length?","response":"Low Sun makes long shadows; high Sun makes short ones."}
 {"prompt":"Give a simple definition of evaporation.","response":"Evaporation is when a liquid changes into a gas at its surface."}
 {"prompt":"Why do plants need light?","response":"Plants use light energy to make sugars through photosynthesis."}
 {"prompt":"Describe the job of the heart in one sentence.","response":"The heart pumps blood around the body so cells receive oxygen and nutrients."}
-{"prompt":"Weather is short-term; climate is the pattern over many years.","response":"Weather describes short-term conditions; climate describes typical patterns over many years."}
-{"prompt":"Condensation is vapour cooling into droplets, like water on a cold glass.","response":"Condensation happens when water vapour cools into liquid droplets, such as on a cold glass."}
+{"prompt":"How do weather and climate differ?","response":"Weather is short-term; climate is the pattern over many years."}
+{"prompt":"Explain condensation with an example.","response":"Water vapour cools into droplets, like water on a cold glass."}
 {"prompt":"A bus leaves at 09:20 and arrives at 10:05. How long is the trip?","response":"The trip lasts 45 minutes."}
 {"prompt":"A library has 36 books and lends out 9. How many remain?","response":"27 books remain."}
 {"prompt":"Mira buys three notebooks for 4 kroner each. What is the total?","response":"The total is 12 kroner."}
@@ -13,7 +13,7 @@
 {"prompt":"Rewrite this politely: Give me the notes now.","response":"Could you please send me the notes when you have a moment?"}
 {"prompt":"Change this sentence to past tense: They walk to school.","response":"They walked to school."}
 {"prompt":"Correct the spelling: I recieved a mesage yestarday.","response":"I received a message yesterday."}
-{"prompt":"Shorten this: Because it rained, the match was cancelled.","response":"The match was cancelled because it was raining."}
+{"prompt":"Make this shorter: The match was cancelled because it was raining.","response":"The match was cancelled because it rained."}
 {"prompt":"Turn these notes into one sentence: bakery; bought bread; walked home.","response":"I bought bread at the bakery and walked home."}
 {"prompt":"Give one synonym for careful.","response":"Cautious."}
 {"prompt":"Classify this as a question or a statement: The shop closes at six.","response":"Statement."}
@@ -22,18 +22,18 @@
 {"prompt":"Choose the best category for a whale: fish, mammal, or insect.","response":"Mammal."}
 {"prompt":"What is the main purpose of a headline in a news article?","response":"A headline gives readers a short idea of what the article is about."}
 {"prompt":"Name one reason to compare more than one source.","response":"Comparing sources can help reveal errors or different viewpoints."}
-{"prompt":"A town's population is listed without a source. What should you do?","response":"Check a reliable source before treating the number as confirmed."}
+{"prompt":"A town's population has no source. What should a reader do?","response":"Check a reliable source before trusting the number."}
 {"prompt":"What should you do if a question does not provide enough information?","response":"Say what information is missing and avoid guessing."}
-{"prompt":"Why save a backup of an important file?","response":"A backup helps you recover the file if the original is lost or damaged."}
+{"prompt":"Why back up an important file?","response":"A backup helps recover a lost or damaged file."}
 {"prompt":"Give two safe ways to make an online account more secure.","response":"Use a unique password and turn on multi-factor authentication."}
 {"prompt":"What is one benefit of putting tasks in priority order?","response":"It helps you focus on the most important work first."}
 {"prompt":"Suggest a simple way to remember a new vocabulary word.","response":"Use the word in your own sentence and review it later."}
-{"prompt":"A friend disagrees. Reply respectfully.","response":"I see it differently, but I would like to understand your point of view."}
-{"prompt":"Thank someone for helping with homework.","response":"Thank you for helping me with my homework. I really appreciate your time."}
-{"prompt":"What is a good first step for a confusing project?","response":"Break the project into smaller tasks and choose one task to begin."}
+{"prompt":"A friend disagrees with you. Reply respectfully.","response":"I understand your view. Can you explain your reasons?"}
+{"prompt":"Write a short homework thank-you message.","response":"Thanks for helping with my homework. I appreciate it."}
+{"prompt":"How should you start a confusing project?","response":"Break it into small tasks and choose one to begin."}
 {"prompt":"Explain why a map legend is useful.","response":"A map legend explains what the symbols and colours on the map mean."}
 {"prompt":"What does recycling aim to do?","response":"Recycling turns used materials into resources for making new products."}
 {"prompt":"Why should a measurement include a unit?","response":"A unit tells us what the number measures and makes the value understandable."}
-{"prompt":"Reply to: I failed once, so I cannot learn this.","response":"One result does not decide what you can learn; practice and feedback can help you improve."}
-{"prompt":"How does a request differ from a command?","response":"A request asks someone to do something, while a command directly tells them to do it."}
+{"prompt":"Respond to: One failure means I cannot learn this.","response":"One result does not define you; practice can help you improve."}
+{"prompt":"How is a request different from a command?","response":"A request asks; a command directly tells."}
 {"prompt":"Summarise this idea in a few words: Regular sleep supports attention, memory, and learning.","response":"Sleep supports focus and learning."}
