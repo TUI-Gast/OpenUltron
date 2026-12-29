@@ -13,7 +13,7 @@ import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
 import { readAdaptiveLearningPreferences } from './lib/adaptive-brain';
-import { sendLocalWorkerConsent } from './lib/local-brain-worker';
+import { sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from './lib/local-brain-worker';
 import { InstallAppButton } from './components/InstallAppButton';
 
 // Loaded when first opened. UltronPage isn't: it is the window people start in, and the phone app.
@@ -60,7 +60,9 @@ export default function App() {
   useEffect(() => {
     const syncConsent = () => {
       const consent = readAdaptiveLearningPreferences();
-      void sendLocalWorkerConsent(consent.enabled && consent.allowTraining).catch(() => {});
+      void sendLocalWorkerConsent(consent.enabled && consent.allowTraining)
+        .then(() => consent.enabled && consent.allowTraining ? syncTrainingQueueToLocalWorker() : undefined)
+        .catch(() => {});
     };
     syncConsent();
     const interval = setInterval(syncConsent, 60_000);
