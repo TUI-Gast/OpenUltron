@@ -1,7 +1,7 @@
 import type { ResearchEvent, SSEEvent } from '../types';
 import { getBase, authHeaders } from './api';
 import { timeZoneHeaders } from './timezone';
-import { readInferenceConnection, readPersonalCloudKey } from './inference-providers';
+import { readInferenceConnection, readPersonalCloudKey, defaultProviderBaseUrl } from './inference-providers';
 
 export interface ChatRequest {
   model: string;
@@ -170,10 +170,65 @@ export async function* streamConfiguredChat(
     return;
   }
 
+  if (connection.mode === 'personal-cloud' && connection.provider === 'anthropic') {
+    const key = readPersonalCloudKey('anthropic');
+    if (!key) throw new Error('Anthropic key is missing for this browser session. Add it in Settings.');
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: connection.model,
+        max_tokens: request.max_tokens ?? 2048,
+        stream: true,
+        messages: request.messages.filter(m => m.role !== 'system').map(m => ({
+          role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content,
+        })),
+        ...(request.messages.find(m => m.role === 'system')
+          ? { system: request.messages.find(m => m.role === 'system')!.content } : {}),
+        temperature: request.temperature,
+      }),
+      signal,
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(`Anthropic request failed: ${response.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`);
+    }
+    if (!response.body) throw new Error('Anthropic returned an empty response stream.');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\\n');
+        buffer = lines.pop() || '';
+        let eventName = '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) { eventName = line.slice(6).trim(); continue; }
+          if (!line.startsWith('data:')) continue;
+          const raw = line.slice(5).trim();
+          if (!raw) continue;
+          const chunk = JSON.parse(raw);
+          if (eventName === 'content_block_delta' && chunk.delta?.type === 'text_delta' && chunk.delta.text) {
+            yield { event: undefined, data: JSON.stringify({ choices: [{ delta: { content: chunk.delta.text } }] }) };
+          }
+        }
+      }
+    } finally { reader.releaseLock(); }
+    return;
+  }
+
   const baseUrl = (connection.baseUrl || '').replace(/\/+$/, '');
   if (!baseUrl) throw new Error('Set the Local AI server URL in Settings.');
   const provider = connection.provider;
-  const key = connection.mode === 'personal-cloud' && provider === 'openai-compatible' ? readPersonalCloudKey(provider) : null;
+  const key = connection.mode === 'personal-cloud' && provider ? readPersonalCloudKey(provider) : null;
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -183,7 +238,7 @@ export async function* streamConfiguredChat(
     body: JSON.stringify({ ...request, model: connection.model }),
     signal,
   });
-  if (!response.ok) throw new Error(`AI server request failed: ${response.status}`);
+  if (!response.ok) { const detail = await response.text().catch(() => ''); throw new Error(`AI provider request failed: ${response.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`); }
   if (!response.body) throw new Error('AI server returned an empty response stream.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
