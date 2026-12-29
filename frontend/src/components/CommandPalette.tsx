@@ -10,6 +10,7 @@ import {
   getCloudKeyStatus,
   saveCloudKey,
 } from '../lib/api';
+import { readPersonalCloudKey, savePersonalCloudKey, removePersonalCloudKey, saveInferenceConnection, readInferenceConnection, defaultProviderBaseUrl, providerForKeyName, type PersonalCloudProvider } from '../lib/inference-providers';
 
 /** Popular models that users can download from the catalogue. */
 const CATALOGUE_MODELS = [
@@ -30,6 +31,7 @@ const CATALOGUE_MODELS = [
 /** Cloud provider definitions */
 interface CloudProvider {
   name: string;
+  provider: PersonalCloudProvider;
   envKey: string;
   models: Array<{ id: string; desc: string }>;
 }
@@ -37,6 +39,7 @@ interface CloudProvider {
 const CLOUD_PROVIDERS: CloudProvider[] = [
   {
     name: 'OpenAI',
+    provider: 'openai',
     envKey: 'OPENAI_API_KEY',
     models: [
       { id: 'gpt-4o', desc: 'GPT-4o — fast, multimodal' },
@@ -46,6 +49,7 @@ const CLOUD_PROVIDERS: CloudProvider[] = [
   },
   {
     name: 'Anthropic',
+    provider: 'anthropic',
     envKey: 'ANTHROPIC_API_KEY',
     models: [
       { id: 'claude-sonnet-4-6', desc: 'Claude Sonnet 4.6 — balanced' },
@@ -55,6 +59,7 @@ const CLOUD_PROVIDERS: CloudProvider[] = [
   },
   {
     name: 'Google',
+    provider: 'gemini',
     envKey: 'GEMINI_API_KEY',
     models: [
       { id: 'gemini-3.8-flash', desc: 'Gemini 3.8 Flash — fast' },
@@ -64,6 +69,7 @@ const CLOUD_PROVIDERS: CloudProvider[] = [
   },
   {
     name: 'OpenRouter',
+    provider: 'openrouter',
     envKey: 'OPENROUTER_API_KEY',
     models: [
       { id: 'openrouter/auto', desc: 'Auto — best model for the task' },
@@ -73,6 +79,7 @@ const CLOUD_PROVIDERS: CloudProvider[] = [
   },
   {
     name: 'Atlas Cloud',
+    provider: 'atlascloud',
     envKey: 'ATLASCLOUD_API_KEY',
     models: [
       { id: 'atlascloud/openai/gpt-4.1-mini', desc: 'GPT-4.1 Mini via Atlas Cloud' },
@@ -111,7 +118,10 @@ export function CommandPalette() {
 
   const refreshCloudKeyStatus = useCallback(async () => {
     if (!desktopKeyStorage) {
-      setCloudKeyStatus({});
+      const browserStatus: Record<string, boolean> = {};
+      for (const provider of CLOUD_PROVIDERS) browserStatus[provider.envKey] = !!readPersonalCloudKey(provider.provider);
+      setCloudKeyStatus(browserStatus);
+      setCloudKeyError(null);
       return;
     }
     try {
@@ -152,8 +162,17 @@ export function CommandPalette() {
     }
   }, [pullSuccess]);
 
-  const handleSelect = async (modelId: string, owner?: string) => {
+  const handleSelect = async (modelId: string, owner?: string, cloudProvider?: PersonalCloudProvider) => {
     const previousModel = selectedModel;
+    if (cloudProvider) {
+      const existing = readInferenceConnection();
+      const baseUrl = existing?.provider === cloudProvider ? existing.baseUrl : defaultProviderBaseUrl(cloudProvider);
+      saveInferenceConnection({ mode: 'personal-cloud', provider: cloudProvider, model: modelId, ...(baseUrl ? { baseUrl } : {}) });
+      setSelectedModel(modelId);
+      setCommandPaletteOpen(false);
+      useAppStore.getState().addLogEntry({ timestamp: Date.now(), level: 'info', category: 'model', message: `Using ${cloudProvider} cloud model ${modelId} directly from this browser.` });
+      return;
+    }
     setSelectedModel(modelId);
     setCommandPaletteOpen(false);
 
@@ -233,14 +252,20 @@ export function CommandPalette() {
     setCloudKeyError(null);
 
     try {
-      await saveCloudKey(provider.envKey, keyValue);
+      if (desktopKeyStorage) {
+        await saveCloudKey(provider.envKey, keyValue);
+      } else if (keyValue) {
+        savePersonalCloudKey(provider.provider, keyValue);
+      } else {
+        removePersonalCloudKey(provider.provider);
+      }
       setApiKeys((prev) => ({ ...prev, [provider.envKey]: '' }));
       await refreshCloudKeyStatus();
       useAppStore.getState().addLogEntry({
         timestamp: Date.now(), level: 'info', category: 'model',
         message: `${provider.name} API key ${keyValue ? 'saved' : 'removed'}. Refreshing model list...`,
       });
-      await refreshModels();
+      if (desktopKeyStorage) await refreshModels();
     } catch (e: any) {
       setCloudKeyError(e?.message || `Failed to save ${provider.name} API key`);
     } finally {
@@ -468,7 +493,7 @@ export function CommandPalette() {
               <div className="text-[11px] mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
                 {desktopKeyStorage
                   ? 'Add your API keys to use cloud models. Keys are stored in secure desktop storage.'
-                  : 'Configure cloud provider keys in the server environment to use cloud models.'}
+                  : 'Add a key for a provider. It stays in this browser session and chat connects directly to that provider.'}
               </div>
 
               {CLOUD_PROVIDERS.map((provider) => {
@@ -499,8 +524,8 @@ export function CommandPalette() {
                           value={key}
                           onChange={(e) => setApiKeys((prev) => ({ ...prev, [provider.envKey]: e.target.value }))}
                           onBlur={() => handleKeyBlur(provider)}
-                          placeholder={hasSavedKey ? 'Saved in secure storage' : provider.envKey}
-                          disabled={!desktopKeyStorage || isSaving}
+                          placeholder={hasSavedKey ? (desktopKeyStorage ? 'Saved in secure storage' : 'Saved for this browser session') : provider.envKey}
+                          disabled={isSaving}
                           className="flex-1 text-xs px-2 py-1.5 bg-transparent outline-none font-mono"
                           style={{ color: 'var(--color-text)' }}
                         />
@@ -531,7 +556,7 @@ export function CommandPalette() {
                           return (
                             <button
                               key={model.id}
-                              onClick={() => handleSelect(model.id)}
+                              onClick={() => void handleSelect(model.id, undefined, provider.provider)}
                               className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left cursor-pointer transition-colors"
                               style={{ background: isActive ? 'var(--color-accent-subtle)' : 'transparent' }}
                               onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--color-bg-secondary)'; }}
@@ -577,7 +602,7 @@ export function CommandPalette() {
           ) : tab === 'catalogue' ? (
             <span>Models are downloaded from the Ollama registry</span>
           ) : (
-            <span>API keys are stored locally and never sent to Ultron servers</span>
+            <span>Browser keys stay in session storage and are sent directly to your selected provider</span>
           )}
         </div>
       </div>
