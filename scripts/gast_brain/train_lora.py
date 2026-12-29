@@ -30,7 +30,7 @@ def contains_sensitive_text(value: str) -> bool:
     return any(pattern.search(value) for pattern in SENSITIVE_PATTERNS)
 
 
-def read_approved_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
+def read_training_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
     if not path.is_file():
         raise ValueError(f"Dataset file does not exist: {path}")
     raw = path.read_bytes()
@@ -73,8 +73,13 @@ def read_approved_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
             raise ValueError(f"Dataset exceeds the {MAX_EXAMPLES}-example safety limit.")
 
     if not rows:
-        raise ValueError("No valid approved examples were found.")
+        raise ValueError("No valid training examples were found.")
     return rows, digest
+
+
+def read_approved_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
+    """Backward-compatible alias used by the V0.2 tests and scripts."""
+    return read_training_jsonl(path)
 
 
 def parse_args() -> argparse.Namespace:
@@ -109,8 +114,8 @@ def main() -> int:
         if args.batch_size < 1 or args.gradient_accumulation < 1 or args.rank < 1:
             raise ValueError("batch size, gradient accumulation, and LoRA rank must be positive.")
 
-        examples, dataset_hash = read_approved_jsonl(data_path)
-        print(f"Validated {len(examples)} unique approved examples.")
+        examples, dataset_hash = read_training_jsonl(data_path)
+        print(f"Validated {len(examples)} unique training examples.")
         print(f"Dataset SHA-256: {dataset_hash}")
         print(f"Local base model: {model_path}")
         print(f"New adapter destination: {output_path}")
