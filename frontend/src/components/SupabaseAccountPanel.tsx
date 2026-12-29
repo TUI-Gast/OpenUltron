@@ -49,13 +49,23 @@ export function SupabaseAccountPanel() {
   const runAuth = async () => {
     setBusy(true); setError(''); setMessage('');
     try {
-      const next = mode === 'signup'
-        ? await signUpSupabaseAccount(email.trim(), password)
-        : await signInSupabaseAccount(email.trim(), password);
-      setSession(next);
-      setPassword('');
-      setMessage(mode === 'signup' ? 'Account created and signed in.' : 'Signed in.');
-      await refreshBackupStatus(next);
+      if (mode === 'signup') {
+        const result = await signUpSupabaseAccount(email.trim(), password);
+        setPassword('');
+        if (!result.session) {
+          setMessage('Account created. Check your email to confirm it, then sign in.');
+          return;
+        }
+        setSession(result.session);
+        setMessage('Account created and signed in.');
+        await refreshBackupStatus(result.session);
+      } else {
+        const next = await signInSupabaseAccount(email.trim(), password);
+        setSession(next);
+        setPassword('');
+        setMessage('Signed in.');
+        await refreshBackupStatus(next);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Account request failed.');
     } finally { setBusy(false); }
@@ -80,10 +90,11 @@ export function SupabaseAccountPanel() {
     try {
       const encrypted = await encryptProviderCredential(apiKey.trim(), vaultPassphrase);
       await saveEncryptedGeminiCredential(session, encrypted);
+      setHasBackup(true);
       await saveCloudKey('GEMINI_API_KEY', apiKey.trim());
+      window.dispatchEvent(new Event('openjarvis-cloud-key-status-changed'));
       setApiKey('');
       setMessage('Gemini key saved to desktop secure storage and encrypted cloud backup.');
-      setHasBackup(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the Gemini key.');
     } finally { setBusy(false); }
@@ -98,6 +109,7 @@ export function SupabaseAccountPanel() {
       if (!record) throw new Error('No Gemini backup was found for this account.');
       const decrypted = await decryptProviderCredential(record, vaultPassphrase);
       await saveCloudKey('GEMINI_API_KEY', decrypted);
+      window.dispatchEvent(new Event('openjarvis-cloud-key-status-changed'));
       setMessage('Gemini key restored to this device’s secure storage.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not restore the Gemini key.');
@@ -110,6 +122,7 @@ export function SupabaseAccountPanel() {
     try {
       await removeEncryptedGeminiCredential(session);
       await saveCloudKey('GEMINI_API_KEY', '');
+      window.dispatchEvent(new Event('openjarvis-cloud-key-status-changed'));
       setHasBackup(false);
       setMessage('Gemini key removed from cloud backup and this device.');
     } catch (e) {
