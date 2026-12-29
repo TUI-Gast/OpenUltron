@@ -76,9 +76,13 @@ export async function signUpSupabaseAccount(email: string, password: string) {
     body: JSON.stringify({ email, password }),
   });
   const data = await parseResponse<AuthResponse>(response);
+  if (!data.access_token || !data.refresh_token || !data.user?.id) {
+    persistSession(null);
+    return { session: null, needsEmailConfirmation: true };
+  }
   const session = sessionFromAuth(data);
   persistSession(session);
-  return session;
+  return { session, needsEmailConfirmation: false };
 }
 
 export async function signInSupabaseAccount(email: string, password: string) {
