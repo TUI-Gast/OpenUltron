@@ -8,7 +8,7 @@
 
 > 🎉 **New: Ultron is on your phone.** Ultron for Android 1.0.7 is out as a test version. **[Download the APK and see what's new](https://github.com/codeWithNitish01/OpenUltron/releases/tag/android-v1.0.7-test)**
 
-### 📖 Setup guides: [💻 PC guide](docs/getting-started/voice-assistant.md) · [🐧 Linux & Chromebook Gast Desktop](docs/getting-started/linux-and-chromebook-desktop.md) · [📱 Android guide](docs/getting-started/android.md)
+### 📖 Setup guides: [💻 PC guide](docs/getting-started/voice-assistant.md) · [💻 Linux Desktop & Chromebook PWA (no Linux)](docs/getting-started/linux-and-chromebook-desktop.md) · [📱 Android guide](docs/getting-started/android.md)
 
 | 💻 **On your PC** | 📱 **On your phone** |
 | :---: | :---: |
