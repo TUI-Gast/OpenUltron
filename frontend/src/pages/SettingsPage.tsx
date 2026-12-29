@@ -704,7 +704,7 @@ export function SettingsPage() {
               {connectionMode === 'personal-cloud' ? (
                 <>
                   <SettingRow label="Provider">
-                    <select value={connectionProvider} onChange={e => { const provider = e.target.value as PersonalCloudProvider; setConnectionProvider(provider); setConnectionHasKey(!!readPersonalCloudKey(provider)); setConnectionUrl(defaultProviderBaseUrl(provider)); setConnectionModel(({ gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', openrouter: 'openrouter/auto', atlascloud: '', 'openai-compatible': '' } as Record<PersonalCloudProvider, string>)[provider]); setConnectionModelOptions([]); setConnectionMessage(''); }}
+                    <select value={connectionProvider} onChange={e => { const provider = e.target.value as PersonalCloudProvider; setConnectionProvider(provider); setConnectionKey(''); setConnectionHasKey(!!readPersonalCloudKey(provider)); setConnectionUrl(defaultProviderBaseUrl(provider)); setConnectionModel(({ gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', openrouter: 'openrouter/auto', atlascloud: '', 'openai-compatible': '' } as Record<PersonalCloudProvider, string>)[provider]); setConnectionModelOptions([]); setConnectionMessage(''); }}
                       className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                       style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
                       <option value="gemini">Google Gemini</option>
