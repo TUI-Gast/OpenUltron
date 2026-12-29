@@ -266,7 +266,8 @@ export function readTrainingCandidates(): TrainingCandidate[] {
       typeof item.sourceModelId === 'string' &&
       typeof item.createdAt === 'string' &&
       typeof item.approved === 'boolean' &&
-      (item.reviewRequired === true || item.reviewRequired === false) &&\n      (item.automatic !== true || item.reason === 'automatic-conversation'),
+      (item.reviewRequired === true || item.reviewRequired === false) &&
+      (item.automatic !== true || item.reason === 'automatic-conversation'),
     );
   } catch {
     return [];
@@ -276,7 +277,8 @@ export function readTrainingCandidates(): TrainingCandidate[] {
 function writeTrainingCandidates(candidates: TrainingCandidate[]): void {
   const storage = browserStorage();
   if (!storage) throw new Error('Local browser storage is unavailable.');
-  storage.setItem(TRAINING_CANDIDATES_KEY, JSON.stringify(candidates.slice(-100)));\n  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('gast-learning-queue-updated'));
+  storage.setItem(TRAINING_CANDIDATES_KEY, JSON.stringify(candidates.slice(-100)));
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('gast-learning-queue-updated'));
 }
 
 export function storeTrainingCandidate(candidate: TrainingCandidate): boolean {
