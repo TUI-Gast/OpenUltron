@@ -77,6 +77,10 @@ export async function pushTrainingCandidateToLocalWorker(candidate: TrainingCand
   });
 }
 
+export async function clearLocalWorkerQueue(): Promise<void> {
+  await workerRequest('/v1/queue/clear', { method: 'POST', body: JSON.stringify({}) });
+}
+
 export async function fetchLocalWorkerStatus(): Promise<any> {
   return workerRequest('/v1/status', { method: 'GET' });
 }
@@ -92,7 +96,7 @@ export function localWorkerConfigured(): boolean {
 export async function syncTrainingQueueToLocalWorker(): Promise<number> {
   const consent = readAdaptiveLearningPreferences();
   if (!consent.enabled || !consent.allowTraining) return 0;
-  const candidates = readTrainingCandidates();
+  const candidates = readTrainingCandidates().filter((candidate) => candidate.automatic || candidate.approved);
   let accepted = 0;
   for (const candidate of candidates) {
     try {
