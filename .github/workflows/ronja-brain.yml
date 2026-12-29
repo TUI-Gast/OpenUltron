@@ -1,4 +1,5 @@
 name: Ronja Brain controlled experiments
+# CPU CI retrigger after the workflow was installed on main.
 
 on:
   workflow_dispatch:
