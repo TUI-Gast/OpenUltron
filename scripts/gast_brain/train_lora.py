@@ -49,6 +49,8 @@ def read_approved_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
         messages = item.get("messages") if isinstance(item, dict) else None
         if not isinstance(messages, list) or len(messages) != 2:
             raise ValueError(f"Line {line_number}: expected exactly two messages (user, assistant).")
+        if not all(isinstance(message, dict) for message in messages):
+            raise ValueError(f"Line {line_number}: each message must be an object.")
         if messages[0].get("role") != "user" or messages[1].get("role") != "assistant":
             raise ValueError(f"Line {line_number}: expected user message followed by assistant message.")
         prompt = messages[0].get("content")
