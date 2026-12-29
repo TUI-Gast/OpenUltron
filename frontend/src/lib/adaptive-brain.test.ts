@@ -112,6 +112,13 @@ describe('createTrainingCandidate', () => {
 
 
 describe('local adaptive-learning consent and review storage', () => {
+  const conversation = {
+    prompt: 'Explain photosynthesis simply.',
+    assistantResponse: 'Photosynthesis is how plants use light to make food.',
+    feedback: 'helpful' as const,
+    sourceModelId: 'qwen3.5:2b',
+  };
+  const consent = { enabled: true, allowTraining: true };
   const values = new Map<string, string>();
 
   beforeEach(() => {
