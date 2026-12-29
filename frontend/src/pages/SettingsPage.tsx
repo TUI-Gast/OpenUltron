@@ -40,6 +40,7 @@ import {
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
+import { readInferenceConnection, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -356,6 +357,40 @@ export function SettingsPage() {
     try { return parseInt(localStorage.getItem('openjarvis-memory-max-tokens') || '2048'); } catch { return 2048; }
   });
 
+  const [connectionMode, setConnectionMode] = useState<InferenceMode>(() => readInferenceConnection()?.mode ?? 'personal-cloud');
+  const [connectionProvider, setConnectionProvider] = useState<PersonalCloudProvider>(() => readInferenceConnection()?.provider ?? 'gemini');
+  const [connectionModel, setConnectionModel] = useState(() => readInferenceConnection()?.model ?? 'gemini-2.5-flash');
+  const [connectionUrl, setConnectionUrl] = useState(() => readInferenceConnection()?.baseUrl ?? 'http://localhost:1234/v1');
+  const [connectionKey, setConnectionKey] = useState('');
+  const [connectionHasKey, setConnectionHasKey] = useState(() => !!readInferenceConnection()?.provider && !!(readInferenceConnection()?.provider && sessionStorage.getItem('gast.inference.secret.v1:' + readInferenceConnection()!.provider)));
+  const [connectionMessage, setConnectionMessage] = useState('');
+  const saveBrowserConnection = () => {
+    try {
+      if (connectionMode === 'personal-cloud') {
+        if (connectionKey.trim()) savePersonalCloudKey(connectionProvider, connectionKey);
+        const existing = readInferenceConnection();
+        const hasKey = !!connectionKey.trim() || (!!existing && existing.provider === connectionProvider && connectionHasKey);
+        if (!hasKey) throw new Error('Enter your provider API key for this browser session.');
+        saveInferenceConnection({ mode: 'personal-cloud', provider: connectionProvider, model: connectionModel.trim() });
+        setConnectionHasKey(true);
+      } else {
+        saveInferenceConnection({ mode: 'local-ai', provider: 'openai-compatible', model: connectionModel.trim(), baseUrl: connectionUrl.trim() });
+      }
+      setConnectionKey('');
+      setConnectionMessage('Connection saved on this device. Chat will connect directly to your provider/server.');
+    } catch (error) {
+      setConnectionMessage(error instanceof Error ? error.message : 'Could not save connection.');
+    }
+  };
+  const clearBrowserConnection = () => {
+    const current = readInferenceConnection();
+    if (current?.provider) removePersonalCloudKey(current.provider);
+    localStorage.removeItem('gast.inference.connection.v1');
+    setConnectionHasKey(false);
+    setConnectionKey('');
+    setConnectionMessage('Browser connection settings cleared.');
+  };
+
   const [srcKind, setSrcKind] = useState<InferenceSource['kind']>('ollama');
   const [customHost, setCustomHost] = useState('http://localhost:1234/v1');
   const [customModel, setCustomModel] = useState('');
@@ -622,6 +657,70 @@ export function SettingsPage() {
               />
             </SettingRow>
           </Section>
+
+          {!isTauri() && (
+            <Section title="AI connection">
+              <p className="text-xs mb-3" style={{ color: 'var(--color-text-secondary)' }}>
+                Choose one direct connection. Gast does not route your prompts through a shared Gast AI service.
+              </p>
+              <SettingRow label="Connection mode" description="Personal Cloud uses your provider key; Local AI connects to your own running server.">
+                <select value={connectionMode} onChange={e => { setConnectionMode(e.target.value as InferenceMode); setConnectionMessage(''); }}
+                  className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                  style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                  <option value="personal-cloud">Personal Cloud</option>
+                  <option value="local-ai">Local AI</option>
+                </select>
+              </SettingRow>
+              {connectionMode === 'personal-cloud' ? (
+                <>
+                  <SettingRow label="Provider">
+                    <select value={connectionProvider} onChange={e => { setConnectionProvider(e.target.value as PersonalCloudProvider); setConnectionHasKey(false); setConnectionMessage(''); }}
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="openai-compatible">OpenAI-compatible cloud</option>
+                    </select>
+                  </SettingRow>
+                  <SettingRow label="Model" description="Use the exact model ID supported by your provider.">
+                    <input value={connectionModel} onChange={e => setConnectionModel(e.target.value)} placeholder="gemini-2.5-flash"
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  </SettingRow>
+                  <SettingRow label="Provider API key" description={connectionHasKey ? 'Key is held for this browser session only.' : 'Key is not sent to Gast servers; it is held in session storage.'}>
+                    <input type="password" autoComplete="off" value={connectionKey} onChange={e => setConnectionKey(e.target.value)} placeholder={connectionHasKey ? 'Key saved for this session' : 'Paste your own API key'}
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  </SettingRow>
+                </>
+              ) : (
+                <>
+                  <SettingRow label="Server URL" description="Example: http://192.168.1.20:1234/v1 — server must allow browser CORS.">
+                    <input value={connectionUrl} onChange={e => setConnectionUrl(e.target.value)} placeholder="http://localhost:1234/v1"
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  </SettingRow>
+                  <SettingRow label="Model" description="Model ID exposed by your local server.">
+                    <input value={connectionModel} onChange={e => setConnectionModel(e.target.value)} placeholder="local-model"
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  </SettingRow>
+                  <p className="text-xs py-2" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Ollama, LM Studio, llama.cpp and other OpenAI-compatible endpoints can work when reachable and configured for browser access. A Chromebook cannot run desktop Ollama without a supported local runtime.
+                  </p>
+                </>
+              )}
+              <div className="flex items-center gap-2 pt-3">
+                <button onClick={saveBrowserConnection} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer"
+                  style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', border: '1px solid var(--color-border)' }}>Save connection</button>
+                <button onClick={clearBrowserConnection} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer"
+                  style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}>Clear</button>
+              </div>
+              {connectionMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{connectionMessage}</p>}
+              <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>
+                Browser session storage is not encrypted and can be exposed by malicious page scripts. Clear keys when finished on shared devices. Provider limits and billing still apply.
+              </p>
+            </Section>
+          )}
 
           {/* Inference source */}
           <Section title="Inference source">
