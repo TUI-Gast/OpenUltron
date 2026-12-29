@@ -1,4 +1,5 @@
 name: Gast Brain worker tests
+# Keep the focused worker bridge suite independent from the heavyweight ML runtime.
 
 on:
   pull_request:
