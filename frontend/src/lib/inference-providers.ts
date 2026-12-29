@@ -89,3 +89,42 @@ export function readPersonalCloudKey(provider: PersonalCloudProvider): string | 
 export function removePersonalCloudKey(provider: PersonalCloudProvider): void {
   storageAvailable('sessionStorage')?.removeItem(SECRET_PREFIX + provider);
 }
+
+export async function fetchProviderModels(
+  provider: PersonalCloudProvider,
+  apiKey: string,
+  baseUrl = '',
+): Promise<string[]> {
+  if (!apiKey.trim()) throw new Error('Enter and save the provider API key first.');
+  let response: Response;
+  if (provider === 'gemini') {
+    response = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': apiKey },
+    });
+  } else if (provider === 'anthropic') {
+    response = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+    });
+  } else {
+    const endpoint = (baseUrl || defaultProviderBaseUrl(provider)).replace(/\\/+$/, '');
+    if (!endpoint) throw new Error('Enter the provider API base URL first.');
+    response = await fetch(`${endpoint}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+  }
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Could not load models (${response.status})${detail ? `: ${detail.slice(0, 240)}` : ''}`);
+  }
+  const payload = await response.json() as { data?: Array<{ id?: string }>; models?: Array<{ name?: string; supportedGenerationMethods?: string[] }> };
+  const ids = provider === 'gemini'
+    ? (payload.models || [])
+      .filter(model => !model.supportedGenerationMethods || model.supportedGenerationMethods.includes('generateContent'))
+      .map(model => (model.name || '').replace(/^models\\//, ''))
+    : (payload.data || []).map(model => model.id || '');
+  return [...new Set(ids.filter(Boolean))].sort();
+}
