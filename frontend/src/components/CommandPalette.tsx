@@ -148,8 +148,8 @@ export function CommandPalette() {
   }, []);
 
   useEffect(() => {
-    void refreshCloudKeyStatus();
-  }, [refreshCloudKeyStatus]);
+    if (tab === 'cloud') void refreshCloudKeyStatus();
+  }, [refreshCloudKeyStatus, tab]);
 
   useEffect(() => {
     setSelectedIdx(0);
@@ -165,12 +165,16 @@ export function CommandPalette() {
   const handleSelect = async (modelId: string, owner?: string, cloudProvider?: PersonalCloudProvider) => {
     const previousModel = selectedModel;
     if (cloudProvider) {
-      const existing = readInferenceConnection();
-      const baseUrl = existing?.provider === cloudProvider ? existing.baseUrl : defaultProviderBaseUrl(cloudProvider);
-      saveInferenceConnection({ mode: 'personal-cloud', provider: cloudProvider, model: modelId, ...(baseUrl ? { baseUrl } : {}) });
-      setSelectedModel(modelId);
-      setCommandPaletteOpen(false);
-      useAppStore.getState().addLogEntry({ timestamp: Date.now(), level: 'info', category: 'model', message: `Using ${cloudProvider} cloud model ${modelId} directly from this browser.` });
+      try {
+        const existing = readInferenceConnection();
+        const baseUrl = existing?.provider === cloudProvider ? existing.baseUrl : defaultProviderBaseUrl(cloudProvider);
+        saveInferenceConnection({ mode: 'personal-cloud', provider: cloudProvider, model: modelId, ...(baseUrl ? { baseUrl } : {}) });
+        setSelectedModel(modelId);
+        setCommandPaletteOpen(false);
+        useAppStore.getState().addLogEntry({ timestamp: Date.now(), level: 'info', category: 'model', message: `Using ${cloudProvider} cloud model ${modelId} directly from this browser.` });
+      } catch (error) {
+        setCloudKeyError(error instanceof Error ? error.message : 'Could not save cloud model selection.');
+      }
       return;
     }
     setSelectedModel(modelId);
