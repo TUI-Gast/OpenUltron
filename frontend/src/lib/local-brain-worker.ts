@@ -1,4 +1,4 @@
-import type { TrainingCandidate } from './adaptive-brain';
+import { readAdaptiveLearningPreferences, readTrainingCandidates, type TrainingCandidate } from './adaptive-brain';
 
 const CONNECTION_KEY = 'gast.local-brain-worker.connection.v1';
 const DEFAULT_URL = 'http://127.0.0.1:8765';
@@ -87,4 +87,21 @@ export async function fetchLocalWorkerReport(): Promise<any> {
 
 export function localWorkerConfigured(): boolean {
   return !!readLocalWorkerConnection().token;
+}
+
+export async function syncTrainingQueueToLocalWorker(): Promise<number> {
+  const consent = readAdaptiveLearningPreferences();
+  if (!consent.enabled || !consent.allowTraining) return 0;
+  const candidates = readTrainingCandidates();
+  let accepted = 0;
+  for (const candidate of candidates) {
+    try {
+      await pushTrainingCandidateToLocalWorker(candidate);
+      accepted += 1;
+    } catch {
+      // Keep local browser copies; the next sync can retry safely by stable ID.
+      break;
+    }
+  }
+  return accepted;
 }
