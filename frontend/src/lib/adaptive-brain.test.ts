@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   approveTrainingCandidate,
   createTrainingCandidate,
+  createAutomaticTrainingCandidate,
   exportApprovedTrainingExamples,
   isTrainingCandidateApproved,
   readAdaptiveLearningPreferences,
@@ -168,5 +169,70 @@ describe('local adaptive-learning consent and review storage', () => {
     storeTrainingCandidate(candidate);
     saveAdaptiveLearningPreferences({ enabled: false, allowTraining: false });
     expect(readTrainingCandidates()).toHaveLength(0);
+  });
+});
+
+
+describe('automatic conversation learning', () => {
+  const consent = { enabled: true, allowTraining: true };
+  const conversation = {
+    prompt: 'Explain photosynthesis simply.',
+    assistantResponse: 'Photosynthesis is how plants use light to make food.',
+    feedback: 'none' as const,
+    sourceModelId: 'qwen3.5:2b',
+  };
+
+  beforeEach(() => {
+    values.clear();
+    saveAdaptiveLearningPreferences(consent);
+  });
+
+  it('captures a completed reply automatically when both consents are enabled', () => {
+    const candidate = createAutomaticTrainingCandidate(
+      conversation,
+      consent,
+      'assistant-message-123',
+      new Date('2026-12-29T12:00:00.000Z'),
+    );
+    expect(candidate).toMatchObject({
+      id: 'auto-assistant-message-123',
+      automatic: true,
+      approved: false,
+      reviewRequired: false,
+      reason: 'automatic-conversation',
+    });
+    expect(storeTrainingCandidate(candidate!)).toBe(true);
+    expect(readTrainingCandidates()).toHaveLength(1);
+    expect(exportApprovedTrainingExamples()).toContain('Explain photosynthesis simply.');
+  });
+
+  it('does not capture anything unless both consents remain enabled', () => {
+    expect(createAutomaticTrainingCandidate(conversation, {
+      enabled: false,
+      allowTraining: true,
+    }, 'message-1')).toBeNull();
+    saveAdaptiveLearningPreferences({ enabled: true, allowTraining: false });
+    expect(createAutomaticTrainingCandidate(conversation, {
+      enabled: true,
+      allowTraining: false,
+    }, 'message-2')).toBeNull();
+  });
+
+  it('rejects likely private data and obvious failed responses', () => {
+    expect(createAutomaticTrainingCandidate({
+      ...conversation,
+      prompt: 'My email is alex@example.com. Explain this.',
+    }, consent, 'message-3')).toBeNull();
+    expect(createAutomaticTrainingCandidate({
+      ...conversation,
+      assistantResponse: 'Network error: request failed',
+    }, consent, 'message-4')).toBeNull();
+  });
+
+  it('does not duplicate the same completed assistant message', () => {
+    const candidate = createAutomaticTrainingCandidate(conversation, consent, 'stable-id')!;
+    expect(storeTrainingCandidate(candidate)).toBe(true);
+    expect(storeTrainingCandidate(candidate)).toBe(false);
+    expect(readTrainingCandidates()).toHaveLength(1);
   });
 });
