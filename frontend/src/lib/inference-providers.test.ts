@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearInferenceConnection,
   readInferenceConnection,
@@ -6,6 +6,7 @@ import {
   removePersonalCloudKey,
   saveInferenceConnection,
   savePersonalCloudKey,
+  fetchProviderModels,
 } from './inference-providers';
 
 function createStorage(): Storage {
@@ -79,6 +80,36 @@ describe('Gast inference connection preferences', () => {
     }
     expect(defaultProviderBaseUrl('openai')).toBe('https://api.openai.com/v1');
     expect(defaultProviderBaseUrl('openrouter')).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it('discovers models from each provider API shape', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        models: [
+          { name: 'models/gemini-z', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/embed-only', supportedGenerationMethods: ['embedContent'] },
+        ],
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'claude-test' }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'gpt-test' }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'router-test' }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'atlas-test' }] }), { status: 200 }));
+
+    await expect(fetchProviderModels('gemini', 'gemini-key')).resolves.toEqual(['gemini-z']);
+    await expect(fetchProviderModels('anthropic', 'anthropic-key')).resolves.toEqual(['claude-test']);
+    await expect(fetchProviderModels('openai', 'openai-key')).resolves.toEqual(['gpt-test']);
+    await expect(fetchProviderModels('openrouter', 'router-key')).resolves.toEqual(['router-test']);
+    await expect(fetchProviderModels('atlascloud', 'atlas-key')).resolves.toEqual(['atlas-test']);
+
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      'https://generativelanguage.googleapis.com/v1beta/models',
+      'https://api.anthropic.com/v1/models?limit=100',
+      'https://api.openai.com/v1/models',
+      'https://openrouter.ai/api/v1/models',
+      'https://api.atlascloud.ai/v1/models',
+    ]);
   });
 
   it('rejects invalid or missing inference endpoints', () => {
