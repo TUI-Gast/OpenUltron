@@ -97,6 +97,10 @@ class GastBrainWorker:
         tmp.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
         os.replace(tmp, self.queue_path)
 
+    def clear_queue(self) -> None:
+        with self.lock:
+            self.write_queue([])
+
     def set_consent(self, enabled: bool) -> None:
         with self.lock:
             self.consent_enabled = enabled
@@ -139,6 +143,9 @@ class GastBrainWorker:
         run_reports = sorted(self.versions_dir.glob("*/run-report.json"), reverse=True)
         if run_reports:
             return {"available": True, **read_json(run_reports[0])}
+        daily_reports = sorted(self.reports_dir.glob("*.json"), reverse=True)
+        if daily_reports:
+            return {"available": True, **read_json(daily_reports[0])}
         return {"available": False}
 
     def split_batch(self, rows: list[dict[str, str]], run_dir: Path) -> tuple[Path, Path]:
@@ -392,6 +399,9 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
                 elif self.path == "/v1/interactions":
                     added = worker.add_interaction(value)
                     self.respond(202, {"accepted": added, "duplicate": not added})
+                elif self.path == "/v1/queue/clear":
+                    worker.clear_queue()
+                    self.respond(200, {"cleared": True})
                 else:
                     self.respond(404, {"error": "Not found."})
             except PermissionError as exc:
