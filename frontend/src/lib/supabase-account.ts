@@ -199,7 +199,7 @@ export async function decryptProviderCredential(
   const decrypted = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: toArrayBuffer(fromBase64(record.iv)) },
     key,
-    fromBase64(record.ciphertext),
+    toArrayBuffer(fromBase64(record.ciphertext)),
   );
   return new TextDecoder().decode(decrypted);
 }
