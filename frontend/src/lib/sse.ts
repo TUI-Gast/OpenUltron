@@ -25,7 +25,8 @@ export async function* streamChat(
   });
 
   if (!response.ok) {
-    throw new Error(`Chat request failed: ${response.status}`);
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Chat request failed: ${response.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`);
   }
 
   for await (const event of readSSEEvents(response)) {
@@ -50,7 +51,8 @@ export async function* streamResearch(
   });
 
   if (!response.ok) {
-    throw new Error(`Research request failed: ${response.status}`);
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Research request failed: ${response.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`);
   }
 
   for await (const event of readSSEEvents(response)) {
