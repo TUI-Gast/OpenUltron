@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   clearInferenceConnection,
   readInferenceConnection,
@@ -20,16 +20,24 @@ function createStorage(): Storage {
   };
 }
 
+let localStorageStub: Storage;
+let sessionStorageStub: Storage;
+
 beforeEach(() => {
-  const local = createStorage();
-  const session = createStorage();
-  vi.stubGlobal('window', { localStorage: local, sessionStorage: session });
-  vi.stubGlobal('localStorage', local);
-  vi.stubGlobal('sessionStorage', session);
+  localStorageStub = createStorage();
+  sessionStorageStub = createStorage();
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: localStorageStub, sessionStorage: sessionStorageStub },
+  });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorageStub });
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: sessionStorageStub });
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  delete (globalThis as typeof globalThis & { window?: Window }).window;
+  delete (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+  delete (globalThis as typeof globalThis & { sessionStorage?: Storage }).sessionStorage;
 });
 
 describe('Gast inference connection preferences', () => {
@@ -49,7 +57,7 @@ describe('Gast inference connection preferences', () => {
   it('keeps personal provider keys in session storage, not local storage', () => {
     savePersonalCloudKey('gemini', 'test-key');
     expect(readPersonalCloudKey('gemini')).toBe('test-key');
-    expect(localStorage.getItem('gast.inference.secret.v1:gemini')).toBeNull();
+    expect(localStorageStub.getItem('gast.inference.secret.v1:gemini')).toBeNull();
     removePersonalCloudKey('gemini');
     expect(readPersonalCloudKey('gemini')).toBeNull();
   });
@@ -67,7 +75,7 @@ describe('Gast inference connection preferences', () => {
       expect(providerForKeyName(keyName)).toBe(provider);
       savePersonalCloudKey(provider, `test-${provider}`);
       expect(readPersonalCloudKey(provider)).toBe(`test-${provider}`);
-      expect(localStorage.getItem(`gast.inference.secret.v1:${provider}`)).toBeNull();
+      expect(localStorageStub.getItem(`gast.inference.secret.v1:${provider}`)).toBeNull();
     }
     expect(defaultProviderBaseUrl('openai')).toBe('https://api.openai.com/v1');
     expect(defaultProviderBaseUrl('openrouter')).toBe('https://openrouter.ai/api/v1');
