@@ -108,7 +108,7 @@ export function AdaptiveBrainPanel() {
           onChange={(allowTraining) => updatePreferences({ ...preferences, allowTraining })} />
       </div>
       <div className="rounded-lg p-3 text-xs" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>
-        Privacy: examples stay in this browser/device's local storage. They are not uploaded or shared. Browser storage is not encrypted. Disabling conversation learning clears the saved candidate queue. This is a first-pass privacy filter, not guaranteed anonymization.
+        Privacy: examples stay in this browser/device's local storage. They are not uploaded or shared. Browser storage is not encrypted. Turning off either consent clears the saved candidate queue. This is a first-pass privacy filter, not guaranteed anonymization.
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
