@@ -170,7 +170,7 @@ export async function* streamConfiguredChat(
     return;
   }
 
-  const baseUrl = (connection.baseUrl || '').replace(/\\/+$/, '');
+  const baseUrl = (connection.baseUrl || '').replace(/\/+$/, '');
   if (!baseUrl) throw new Error('Set the Local AI server URL in Settings.');
   const provider = connection.provider;
   const key = provider === 'openai-compatible' ? readPersonalCloudKey(provider) : null;
