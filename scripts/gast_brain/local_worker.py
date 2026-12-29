@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
+
+# Running this file directly sets sys.path[0] to scripts/gast_brain, not the repo root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.gast_brain.train_lora import contains_sensitive_text
 
 PORT = 8765
