@@ -69,9 +69,32 @@ export function readInferenceConnection(): InferenceConnection | null {
 export function saveInferenceConnection(connection: InferenceConnection): void {
   if (!connection.model.trim()) throw new Error('Choose a model before saving the connection.');
   if (connection.mode === 'personal-cloud' && !connection.provider) throw new Error('Choose a cloud provider.');
+
+  const needsEndpoint = connection.mode === 'local-ai' ||
+    (connection.mode === 'personal-cloud' && !['gemini', 'anthropic'].includes(connection.provider || ''));
+  const endpoint = (connection.baseUrl || (connection.mode === 'personal-cloud' && connection.provider
+    ? defaultProviderBaseUrl(connection.provider)
+    : '')).trim();
+  if (needsEndpoint && !endpoint) {
+    throw new Error(connection.mode === 'local-ai'
+      ? 'Enter your local AI server URL.'
+      : 'Enter the provider API base URL.');
+  }
+  if (endpoint) {
+    let parsed: URL;
+    try { parsed = new URL(endpoint); }
+    catch { throw new Error('Enter a valid server URL, including http:// or https://.'); }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      throw new Error('Server URL must use http:// or https://.');
+    }
+  }
+
   const storage = storageAvailable('localStorage');
   if (!storage) throw new Error('Browser storage is unavailable.');
-  storage.setItem(CONNECTION_KEY, JSON.stringify(connection));
+  const normalized = endpoint
+    ? { ...connection, baseUrl: endpoint.replace(/\\/+$/, '') }
+    : connection;
+  storage.setItem(CONNECTION_KEY, JSON.stringify(normalized));
 }
 export function clearInferenceConnection(): void {
   storageAvailable('localStorage')?.removeItem(CONNECTION_KEY);
