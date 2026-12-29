@@ -195,7 +195,7 @@ export function createAutomaticTrainingCandidate(
   };
 }
 
-/** Only explicitly reviewed and approved candidates may enter a training export. */
+/** Manual candidates require approval; automatic candidates enter export only under both opt-ins. */
 export function isTrainingCandidateApproved(
   candidate: TrainingCandidate,
   userApproved: boolean,
