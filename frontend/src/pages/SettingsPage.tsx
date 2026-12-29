@@ -661,7 +661,7 @@ export function SettingsPage() {
           {!isTauri() && (
             <Section title="AI connection">
               <p className="text-xs mb-3" style={{ color: 'var(--color-text-secondary)' }}>
-                Choose one direct connection. Gast does not route your prompts through a shared Gast AI service.
+                Choose one direct connection. Gast does not route your prompts through a shared Gast AI service. Standard chat uses this connection; Deep Research and server-backed tools still require the configured Gast backend.
               </p>
               <SettingRow label="Connection mode" description="Personal Cloud uses your provider key; Local AI connects to your own running server.">
                 <select value={connectionMode} onChange={e => { setConnectionMode(e.target.value as InferenceMode); setConnectionMessage(''); }}
