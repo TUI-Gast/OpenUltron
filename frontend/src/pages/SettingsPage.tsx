@@ -414,7 +414,9 @@ export function SettingsPage() {
   };
   const clearBrowserConnection = () => {
     const current = readInferenceConnection();
-    if (current?.provider) removePersonalCloudKey(current.provider);
+    for (const provider of ['gemini', 'openai', 'anthropic', 'openrouter', 'atlascloud', 'openai-compatible'] as const) {
+      removePersonalCloudKey(provider);
+    }
     localStorage.removeItem('gast.inference.connection.v1');
     setConnectionHasKey(false);
     setConnectionKey('');
