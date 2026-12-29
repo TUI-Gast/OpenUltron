@@ -40,7 +40,7 @@ import {
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
-import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, providerForKeyName, defaultProviderBaseUrl, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
+import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, providerForKeyName, defaultProviderBaseUrl, fetchProviderModels, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -377,6 +377,8 @@ export function SettingsPage() {
   const [connectionKey, setConnectionKey] = useState('');
   const [connectionHasKey, setConnectionHasKey] = useState(() => !!readInferenceConnection()?.provider && !!(readInferenceConnection()?.provider && readPersonalCloudKey(readInferenceConnection()!.provider!)));
   const [connectionMessage, setConnectionMessage] = useState('');
+  const [connectionModelOptions, setConnectionModelOptions] = useState<string[]>([]);
+  const [loadingConnectionModels, setLoadingConnectionModels] = useState(false);
   const saveBrowserConnection = () => {
     try {
       if (connectionMode === 'personal-cloud') {
@@ -396,6 +398,19 @@ export function SettingsPage() {
     } catch (error) {
       setConnectionMessage(error instanceof Error ? error.message : 'Could not save connection.');
     }
+  };
+  const loadConnectionModels = async () => {
+    setLoadingConnectionModels(true);
+    setConnectionMessage('');
+    try {
+      const key = connectionKey.trim() || readPersonalCloudKey(connectionProvider) || '';
+      const models = await fetchProviderModels(connectionProvider, key, connectionUrl);
+      setConnectionModelOptions(models);
+      if (models.length === 0) setConnectionMessage('The provider returned no models. You can still enter a model ID manually.');
+      else setConnectionMessage(`Loaded ${models.length} models. Choose one from the model suggestions.`);
+    } catch (error) {
+      setConnectionMessage(error instanceof Error ? error.message : 'Could not load provider models.');
+    } finally { setLoadingConnectionModels(false); }
   };
   const clearBrowserConnection = () => {
     const current = readInferenceConnection();
@@ -689,7 +704,7 @@ export function SettingsPage() {
               {connectionMode === 'personal-cloud' ? (
                 <>
                   <SettingRow label="Provider">
-                    <select value={connectionProvider} onChange={e => { const provider = e.target.value as PersonalCloudProvider; setConnectionProvider(provider); setConnectionHasKey(!!readPersonalCloudKey(provider)); setConnectionUrl(defaultProviderBaseUrl(provider)); setConnectionModel(({ gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', openrouter: 'openrouter/auto', atlascloud: '', 'openai-compatible': '' } as Record<PersonalCloudProvider, string>)[provider]); setConnectionMessage(''); }}
+                    <select value={connectionProvider} onChange={e => { const provider = e.target.value as PersonalCloudProvider; setConnectionProvider(provider); setConnectionHasKey(!!readPersonalCloudKey(provider)); setConnectionUrl(defaultProviderBaseUrl(provider)); setConnectionModel(({ gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', openrouter: 'openrouter/auto', atlascloud: '', 'openai-compatible': '' } as Record<PersonalCloudProvider, string>)[provider]); setConnectionModelOptions([]); setConnectionMessage(''); }}
                       className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                       style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
                       <option value="gemini">Google Gemini</option>
@@ -700,10 +715,20 @@ export function SettingsPage() {
                       <option value="openai-compatible">Custom OpenAI-compatible</option>
                     </select>
                   </SettingRow>
-                  <SettingRow label="Model" description="Use the exact model ID supported by your provider.">
-                    <input value={connectionModel} onChange={e => setConnectionModel(e.target.value)} placeholder="gemini-2.5-flash"
-                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  <SettingRow label="Model" description="Enter a model ID or load the provider's available models.">
+                    <div className="flex items-center gap-2">
+                      <input list="gast-cloud-model-options" value={connectionModel} onChange={e => setConnectionModel(e.target.value)} placeholder="Choose or enter model ID"
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                        style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                      <datalist id="gast-cloud-model-options">
+                        {connectionModelOptions.map(model => <option key={model} value={model} />)}
+                      </datalist>
+                      <button type="button" onClick={() => void loadConnectionModels()} disabled={loadingConnectionModels}
+                        className="text-xs px-2 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+                        style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                        {loadingConnectionModels ? 'Loading…' : 'Load models'}
+                      </button>
+                    </div>
                   </SettingRow>
                   {!['gemini', 'anthropic'].includes(connectionProvider) && (
                     <SettingRow label="Provider endpoint" description="API base URL ending in /v1. OpenAI and OpenRouter are prefilled; enter Atlas Cloud's endpoint from its provider dashboard.">
