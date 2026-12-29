@@ -95,11 +95,12 @@ export interface ConversationForReview {
 }
 
 export interface TrainingCandidate {
+  id: string;
   prompt: string;
   answer: string;
   sourceModelId: string;
   createdAt: string;
-  approved: false;
+  approved: boolean;
   reviewRequired: true;
   reason: 'user-correction' | 'positive-feedback';
 }
@@ -146,6 +147,7 @@ export function createTrainingCandidate(
   if (hasLikelySensitiveData(prompt) || hasLikelySensitiveData(answer)) return null;
 
   return {
+    id: `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
     prompt,
     answer,
     sourceModelId: conversation.sourceModelId,
