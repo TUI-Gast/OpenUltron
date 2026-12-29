@@ -1,4 +1,4 @@
-name: Ronja Brain V0.1 and V0.2
+name: Ronja Brain controlled experiments
 
 on:
   pull_request:
@@ -8,10 +8,13 @@ on:
       - "tests/learning/test_ronja_brain_v0_2.py"
       - "scripts/ronja_brain_experiment.py"
       - "scripts/ronja_brain_v0_2_comparison.py"
+      - "scripts/ronja_brain_v0_3_benchmark.py"
+      - "data/ronja-brain/v0.3/**"
+      - "tests/learning/test_ronja_brain_v0_3.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
   push:
-    branches: ["feat/ronja-brain-v0.1"]
+    branches: ["feat/ronja-brain-v0.1", "feat/ronja-brain-v0.3"]
     paths:
       - "src/ultron/ronja_brain/**"
       - "tests/learning/test_ronja_brain.py"
@@ -43,10 +46,13 @@ jobs:
         run: python scripts/ronja_brain_experiment.py
       - name: Run controlled V0.2 objective comparison
         run: python scripts/ronja_brain_v0_2_comparison.py
+      - name: Run V0.3 natural-language benchmark
+        run: python scripts/ronja_brain_v0_3_benchmark.py
       - name: Upload experiment reports
         uses: actions/upload-artifact@v4
         with:
-          name: ronja-brain-v0.2-controlled-evaluation
+          name: ronja-brain-v0.3-controlled-evaluation
           path: |
             artifacts/ronja-brain-experiment/report.json
             artifacts/ronja-brain-v0.2/comparison.json
+            artifacts/ronja-brain-v0.3/benchmark-report.json
