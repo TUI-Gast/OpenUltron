@@ -50,10 +50,14 @@ export function InstallAppButton() {
 
   const install = async () => {
     if (!installPrompt) return;
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice.outcome === 'accepted') setInstallPrompt(null);
-    window.__gastInstallPrompt = undefined;
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } finally {
+      // Chrome consumes each beforeinstallprompt event, even when dismissed.
+      setInstallPrompt(null);
+      window.__gastInstallPrompt = undefined;
+    }
   };
 
   if (installed || !installPrompt) return null;
