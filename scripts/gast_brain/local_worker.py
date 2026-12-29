@@ -305,7 +305,7 @@ class GastBrainWorker:
         if run.get("status") != "evaluated" or not (run.get("evaluation") or {}).get("passed"):
             raise ValueError("Only a passing evaluated candidate can be promoted.")
         with self.lock:
-            self.state.update({"previous_version": self.state.get("active_version"),
+            self.state.update({"previous_version": self.state.get("active_version") or "base",
                                "active_version": version, "candidate_version": None,
                                "updated_at": now_utc()})
             atomic_json(self.state_path, self.state)
@@ -338,7 +338,11 @@ class GastBrainWorker:
                 idle = time.time() - self.last_run_epoch >= self.interval_seconds
                 running = bool(self.process and self.process.poll() is None)
             if allowed and count >= self.min_examples and idle and not running:
-                self.train_once()
+                try:
+                    self.train_once()
+                except Exception as exc:
+                    self.last_error = str(exc)
+                    self.last_run_epoch = time.time()
 
     def stop(self) -> None:
         self.stop_event.set()
