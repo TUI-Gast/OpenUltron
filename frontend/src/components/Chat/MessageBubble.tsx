@@ -123,7 +123,7 @@ export function MessageBubble({ message, isLive = false, previousUserPrompt = ''
   useEffect(() => {
     const justFinished = wasLive.current && !isLive;
     wasLive.current = isLive;
-    if (!justFinished || isUser || message.isResearch || (message.toolCalls?.length ?? 0) > 0) return;
+    if (!justFinished || isUser || !previousUserPrompt?.trim() || message.isResearch || (message.toolCalls?.length ?? 0) > 0) return;
 
     const consent = readAdaptiveLearningPreferences();
     const candidate = createAutomaticTrainingCandidate({
