@@ -51,17 +51,17 @@ export function AdaptiveBrainPanel() {
   const exportApproved = () => {
     const data = exportApprovedTrainingExamples();
     if (!data) {
-      setNotice('There are no approved examples to export yet.');
+      setNotice('There are no eligible learning examples to export yet.');
       return;
     }
     const blob = new Blob([data + '\\n'], { type: 'application/x-ndjson' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'gast-approved-training-data.jsonl';
+    anchor.download = 'gast-training-data.jsonl';
     anchor.click();
     URL.revokeObjectURL(url);
-    setNotice('Exported approved examples only.');
+    setNotice('Exported eligible automatic captures and manually approved examples.');
   };
 
   const saveEdit = (candidate: TrainingCandidate) => {
@@ -128,7 +128,7 @@ export function AdaptiveBrainPanel() {
         <button type="button" onClick={exportApproved}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer"
           style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
-          <Download size={14} /> Export approved JSONL
+          <Download size={14} /> Export training JSONL
         </button>
         <button type="button" onClick={() => {
           clearTrainingCandidates();
