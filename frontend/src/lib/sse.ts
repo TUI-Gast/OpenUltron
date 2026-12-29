@@ -173,7 +173,7 @@ export async function* streamConfiguredChat(
   const baseUrl = (connection.baseUrl || '').replace(/\/+$/, '');
   if (!baseUrl) throw new Error('Set the Local AI server URL in Settings.');
   const provider = connection.provider;
-  const key = provider === 'openai-compatible' ? readPersonalCloudKey(provider) : null;
+  const key = connection.mode === 'personal-cloud' && provider === 'openai-compatible' ? readPersonalCloudKey(provider) : null;
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
