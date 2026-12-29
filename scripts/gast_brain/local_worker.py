@@ -144,12 +144,12 @@ class GastBrainWorker:
             }
 
     def latest_report(self) -> dict[str, Any]:
-        run_reports = sorted(self.versions_dir.glob("*/run-report.json"), reverse=True)
-        if run_reports:
-            return {"available": True, **read_json(run_reports[0])}
         daily_reports = sorted(self.reports_dir.glob("*.json"), reverse=True)
         if daily_reports:
             return {"available": True, **read_json(daily_reports[0])}
+        run_reports = sorted(self.versions_dir.glob("*/run-report.json"), reverse=True)
+        if run_reports:
+            return {"available": True, **read_json(run_reports[0])}
         return {"available": False}
 
     def split_batch(self, rows: list[dict[str, str]], run_dir: Path) -> tuple[Path, Path]:
@@ -309,6 +309,7 @@ class GastBrainWorker:
                                "active_version": version, "candidate_version": None,
                                "updated_at": now_utc()})
             atomic_json(self.state_path, self.state)
+        self.write_daily_report()
         return self.state
 
     def rollback(self) -> dict[str, Any]:
@@ -321,7 +322,8 @@ class GastBrainWorker:
                                "previous_version": current or "base",
                                "candidate_version": None, "updated_at": now_utc()})
             atomic_json(self.state_path, self.state)
-            return self.state
+        self.write_daily_report()
+        return self.state
 
     def run(self) -> None:
         report_day = ""
