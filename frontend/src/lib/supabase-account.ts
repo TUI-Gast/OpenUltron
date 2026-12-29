@@ -146,6 +146,12 @@ function fromBase64(value: string): Uint8Array {
   return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 async function deriveVaultKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey(
     'raw',
@@ -155,7 +161,7 @@ async function deriveVaultKey(passphrase: string, salt: Uint8Array): Promise<Cry
     ['deriveKey'],
   );
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: 310_000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: toArrayBuffer(salt), iterations: 310_000, hash: 'SHA-256' },
     material,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -191,7 +197,7 @@ export async function decryptProviderCredential(
   if (record.crypto_version !== 1) throw new Error('Unsupported encrypted credential version.');
   const key = await deriveVaultKey(passphrase, fromBase64(record.salt));
   const decrypted = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: fromBase64(record.iv) },
+    { name: 'AES-GCM', iv: toArrayBuffer(fromBase64(record.iv)) },
     key,
     fromBase64(record.ciphertext),
   );
