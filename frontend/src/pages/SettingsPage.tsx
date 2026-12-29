@@ -413,7 +413,6 @@ export function SettingsPage() {
     } finally { setLoadingConnectionModels(false); }
   };
   const clearBrowserConnection = () => {
-    const current = readInferenceConnection();
     for (const provider of ['gemini', 'openai', 'anthropic', 'openrouter', 'atlascloud', 'openai-compatible'] as const) {
       removePersonalCloudKey(provider);
     }
