@@ -20,6 +20,7 @@ const CONNECTION_KEY = 'gast.inference.connection.v1';
 const SECRET_PREFIX = 'gast.inference.secret.v1:';
 
 function storageAvailable(kind: 'localStorage' | 'sessionStorage'): Storage | null {
+  if (typeof window === 'undefined') return null;
   try {
     const storage = window[kind];
     const probe = '__gast_storage_probe__';
