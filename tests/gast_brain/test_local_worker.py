@@ -74,7 +74,7 @@ def test_promote_requires_passed_evaluation_and_rollback_preserves_previous(work
     }), encoding="utf-8")
     state = worker.promote(version)
     assert state["active_version"] == version
-    assert state["previous_version"] is None
+    assert state["previous_version"] == "base"
 
     second = "20261229T110000Z-test"
     second_adapter = worker.versions_dir / second / "adapter" / "adapter"
