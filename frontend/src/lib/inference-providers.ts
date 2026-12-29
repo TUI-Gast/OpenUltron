@@ -35,17 +35,26 @@ function storageAvailable(kind: 'localStorage' | 'sessionStorage'): Storage | nu
 export function readInferenceConnection(): InferenceConnection | null {
   const storage = storageAvailable('localStorage');
   if (!storage) return null;
+
+  // If the user saved a browser Gemini key in API Keys but did not separately
+  // save the AI Connection form, still route chat to their own Gemini account.
+  // The key remains in sessionStorage and is never sent to Gast.
+  const geminiFallback = (): InferenceConnection | null =>
+    readPersonalCloudKey('gemini')
+      ? { mode: 'personal-cloud', provider: 'gemini', model: 'gemini-2.5-flash' }
+      : null;
+
   try {
     const raw = storage.getItem(CONNECTION_KEY);
-    if (!raw) return null;
+    if (!raw) return geminiFallback();
     const value = JSON.parse(raw) as Partial<InferenceConnection>;
-    if (value.mode !== 'personal-cloud' && value.mode !== 'local-ai') return null;
-    if (typeof value.model !== 'string' || !value.model.trim()) return null;
+    if (value.mode !== 'personal-cloud' && value.mode !== 'local-ai') return geminiFallback();
+    if (typeof value.model !== 'string' || !value.model.trim()) return geminiFallback();
     if (value.mode === 'personal-cloud' &&
-        value.provider !== 'gemini' && value.provider !== 'openai-compatible') return null;
+        value.provider !== 'gemini' && value.provider !== 'openai-compatible') return geminiFallback();
     return value as InferenceConnection;
   } catch {
-    return null;
+    return geminiFallback();
   }
 }
 
