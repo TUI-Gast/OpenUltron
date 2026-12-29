@@ -2,6 +2,7 @@ import { readAdaptiveLearningPreferences, readTrainingCandidates, type TrainingC
 
 const CONNECTION_KEY = 'gast.local-brain-worker.connection.v1';
 const DEFAULT_URL = 'http://127.0.0.1:8765';
+const SYNC_HASH_KEY = 'gast.local-brain-worker.last-sync.v1';
 
 export interface LocalWorkerConnection {
   baseUrl: string;
@@ -56,6 +57,7 @@ async function workerRequest(path: string, init: RequestInit = {}): Promise<any>
 }
 
 export async function sendLocalWorkerConsent(enabled: boolean): Promise<void> {
+  if (!enabled && typeof window !== 'undefined') window.sessionStorage.removeItem(SYNC_HASH_KEY);
   const connection = readLocalWorkerConnection();
   if (!connection.token) return;
   await workerRequest('/v1/consent', {
@@ -78,6 +80,7 @@ export async function pushTrainingCandidateToLocalWorker(candidate: TrainingCand
 }
 
 export async function clearLocalWorkerQueue(): Promise<void> {
+  if (typeof window !== 'undefined') window.sessionStorage.removeItem(SYNC_HASH_KEY);
   await workerRequest('/v1/queue/clear', { method: 'POST', body: JSON.stringify({}) });
 }
 
@@ -97,6 +100,8 @@ export async function syncTrainingQueueToLocalWorker(): Promise<number> {
   const consent = readAdaptiveLearningPreferences();
   if (!consent.enabled || !consent.allowTraining) return 0;
   const candidates = readTrainingCandidates().filter((candidate) => candidate.automatic || candidate.approved);
+  const signature = candidates.map((candidate) => candidate.id).join('|');
+  if (typeof window !== 'undefined' && window.sessionStorage.getItem(SYNC_HASH_KEY) === signature) return 0;
   let accepted = 0;
   for (const candidate of candidates) {
     try {
@@ -107,5 +112,6 @@ export async function syncTrainingQueueToLocalWorker(): Promise<number> {
       break;
     }
   }
+  if (accepted === candidates.length && typeof window !== 'undefined') window.sessionStorage.setItem(SYNC_HASH_KEY, signature);
   return accepted;
 }
