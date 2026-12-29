@@ -264,6 +264,8 @@ export function updateTrainingCandidate(
 }
 
 export function approveTrainingCandidate(id: string): boolean {
+  const consent = readAdaptiveLearningPreferences();
+  if (!consent.enabled || !consent.allowTraining) return false;
   const candidates = readTrainingCandidates();
   const candidate = candidates.find((item) => item.id === id);
   if (!candidate) return false;
@@ -285,6 +287,8 @@ export function clearTrainingCandidates(): void {
 }
 
 export function exportApprovedTrainingExamples(): string {
+  const consent = readAdaptiveLearningPreferences();
+  if (!consent.enabled || !consent.allowTraining) return '';
   return readTrainingCandidates()
     .filter((candidate) => candidate.approved === true)
     .map(({ prompt, answer, sourceModelId }) => JSON.stringify({
@@ -294,7 +298,7 @@ export function exportApprovedTrainingExamples(): string {
       ],
       source_model: sourceModelId,
     }))
-    .join('\\n');
+    .join('\n');
 }
 
 export function detectRuntimeCapabilities(): RuntimeCapabilities {
