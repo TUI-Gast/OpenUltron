@@ -207,7 +207,7 @@ export async function* streamConfiguredChat(
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\\n');
+        const lines = buffer.split('\n');
         buffer = lines.pop() || '';
         let eventName = '';
         for (const line of lines) {
