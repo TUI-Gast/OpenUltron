@@ -52,6 +52,7 @@ export function AdaptiveBrainPanel() {
     try {
       saveLocalWorkerConnection(workerUrl, workerToken);
       await sendLocalWorkerConsent(preferences.enabled && preferences.allowTraining);
+      if (preferences.enabled && preferences.allowTraining) await syncTrainingQueueToLocalWorker();
       const status = await fetchLocalWorkerStatus();
       setWorkerStatus(status);
       setNotice('Connected to Gast Local Brain Worker.');
