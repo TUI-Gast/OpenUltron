@@ -121,7 +121,7 @@ export function AdaptiveBrainPanel() {
           </div>
         </div>
         <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}>
-          {candidates.length} review item{candidates.length === 1 ? '' : 's'}
+          {candidates.length} learning item{candidates.length === 1 ? '' : 's'}
         </span>
       </div>
       <div className="flex flex-wrap gap-2">
