@@ -12,7 +12,7 @@ The table has RLS enabled and grants authenticated users access only to rows whe
 
 ## Database SQL
 
-The SQL below is the schema applied to the OpenUltron project:
+The applied migration is `supabase/migrations/20261229130520_user_encrypted_provider_credentials.sql`. The SQL below is the schema applied to the OpenUltron project:
 
 ```sql
 create table if not exists public.user_provider_credentials (
