@@ -99,3 +99,18 @@ def test_daily_report_records_pending_count_and_versions(worker: GastBrainWorker
     assert "Pending examples: 1" in text
     assert "Candidate adapters are never activated automatically." in text
     assert path.with_suffix(".json").is_file()
+
+
+def test_first_promotion_can_roll_back_to_unchanged_base(worker: GastBrainWorker) -> None:
+    version = "20261229T120000Z-first"
+    adapter = worker.versions_dir / version / "adapter" / "adapter"
+    adapter.mkdir(parents=True)
+    (adapter / "adapter_config.json").write_text("{}", encoding="utf-8")
+    (worker.versions_dir / version / "run-report.json").write_text(json.dumps({
+        "status": "evaluated",
+        "evaluation": {"passed": True},
+    }), encoding="utf-8")
+    worker.promote(version)
+    restored = worker.rollback()
+    assert restored["active_version"] is None
+    assert restored["previous_version"] == version
