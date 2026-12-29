@@ -175,7 +175,7 @@ def main() -> int:
                 )
             else:
                 prompt_text = f"User: {example['prompt']}\nAssistant:"
-                full_text = f"User: {example['prompt']}\\nAssistant: {example['answer']}{tokenizer.eos_token or ''}"
+                full_text = f"User: {example['prompt']}\nAssistant: {example['answer']}{tokenizer.eos_token or ''}"
                 prompt_ids = tokenizer(prompt_text, add_special_tokens=True)["input_ids"]
                 full_ids = tokenizer(full_text, add_special_tokens=True)["input_ids"]
             full_ids = full_ids[:args.max_length]
