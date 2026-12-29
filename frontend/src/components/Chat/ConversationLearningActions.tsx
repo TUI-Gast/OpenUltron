@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createTrainingCandidate, readAdaptiveLearningPreferences, storeTrainingCandidate } from '../../lib/adaptive-brain';
 import type { ChatMessage } from '../../types';
+import { stripThinkTags } from '../../lib/message-text';
 
 export function ConversationLearningActions({ message, prompt }: { message: ChatMessage; prompt: string }) {
   const [correctionOpen, setCorrectionOpen] = useState(false);
@@ -12,7 +13,7 @@ export function ConversationLearningActions({ message, prompt }: { message: Chat
   const addCandidate = (correctedAnswer?: string) => {
     const candidate = createTrainingCandidate({
       prompt,
-      assistantResponse: message.content,
+      assistantResponse: stripThinkTags(message.content),
       feedback: correctedAnswer ? 'none' : 'helpful',
       correctedAnswer,
       sourceModelId: message.telemetry?.model_id || 'unknown',
@@ -21,7 +22,12 @@ export function ConversationLearningActions({ message, prompt }: { message: Chat
       setNotice('This example was not added. It may be empty or contain private information.');
       return;
     }
-    setNotice(storeTrainingCandidate(candidate) ? 'Added to your local review queue.' : 'This example was already saved or learning is disabled.');
+    try {
+      setNotice(storeTrainingCandidate(candidate) ? 'Added to your local review queue.' : 'This example was already saved or learning is disabled.');
+    } catch {
+      setNotice('Could not save this example in local browser storage.');
+      return;
+    }
     setCorrectionOpen(false);
     setCorrection('');
   };
