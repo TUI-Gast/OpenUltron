@@ -40,7 +40,7 @@ import {
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
-import { readInferenceConnection, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
+import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -362,7 +362,7 @@ export function SettingsPage() {
   const [connectionModel, setConnectionModel] = useState(() => readInferenceConnection()?.model ?? 'gemini-2.5-flash');
   const [connectionUrl, setConnectionUrl] = useState(() => readInferenceConnection()?.baseUrl ?? 'http://localhost:1234/v1');
   const [connectionKey, setConnectionKey] = useState('');
-  const [connectionHasKey, setConnectionHasKey] = useState(() => !!readInferenceConnection()?.provider && !!(readInferenceConnection()?.provider && sessionStorage.getItem('gast.inference.secret.v1:' + readInferenceConnection()!.provider)));
+  const [connectionHasKey, setConnectionHasKey] = useState(() => !!readInferenceConnection()?.provider && !!(readInferenceConnection()?.provider && readPersonalCloudKey(readInferenceConnection()!.provider!)));
   const [connectionMessage, setConnectionMessage] = useState('');
   const saveBrowserConnection = () => {
     try {
@@ -371,7 +371,7 @@ export function SettingsPage() {
         const existing = readInferenceConnection();
         const hasKey = !!connectionKey.trim() || (!!existing && existing.provider === connectionProvider && connectionHasKey);
         if (!hasKey) throw new Error('Enter your provider API key for this browser session.');
-        saveInferenceConnection({ mode: 'personal-cloud', provider: connectionProvider, model: connectionModel.trim() });
+        saveInferenceConnection({ mode: 'personal-cloud', provider: connectionProvider, model: connectionModel.trim(), ...(connectionProvider === 'openai-compatible' ? { baseUrl: connectionUrl.trim() } : {}) });
         setConnectionHasKey(true);
       } else {
         saveInferenceConnection({ mode: 'local-ai', provider: 'openai-compatible', model: connectionModel.trim(), baseUrl: connectionUrl.trim() });
@@ -686,6 +686,13 @@ export function SettingsPage() {
                       className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                       style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
                   </SettingRow>
+                  {connectionProvider === 'openai-compatible' && (
+                    <SettingRow label="Provider endpoint" description="Base URL ending in /v1, e.g. your provider's API endpoint.">
+                      <input value={connectionUrl} onChange={e => setConnectionUrl(e.target.value)} placeholder="https://api.example.com/v1"
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                        style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                    </SettingRow>
+                  )}
                   <SettingRow label="Provider API key" description={connectionHasKey ? 'Key is held for this browser session only.' : 'Key is not sent to Gast servers; it is held in session storage.'}>
                     <input type="password" autoComplete="off" value={connectionKey} onChange={e => setConnectionKey(e.target.value)} placeholder={connectionHasKey ? 'Key saved for this session' : 'Paste your own API key'}
                       className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
