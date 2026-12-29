@@ -35,9 +35,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete (globalThis as typeof globalThis & { window?: Window }).window;
-  delete (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
-  delete (globalThis as typeof globalThis & { sessionStorage?: Storage }).sessionStorage;
+  Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'localStorage');
+  Reflect.deleteProperty(globalThis, 'sessionStorage');
 });
 
 describe('Gast inference connection preferences', () => {
