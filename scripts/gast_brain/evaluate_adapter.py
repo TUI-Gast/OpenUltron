@@ -48,7 +48,7 @@ def evaluate_model(model_path: Path, adapter_path: Path | None, rows: list[tuple
         str(model_path), local_files_only=True, trust_remote_code=False, torch_dtype="auto"
     )
     if adapter_path is not None:
-        model = PeftModel.from_pretrained(model, str(adapter_path), local_files_only=True)
+        model = PeftModel.from_pretrained(model, str(adapter_path))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model.to(device)
     model.eval()
@@ -69,7 +69,7 @@ def evaluate_model(model_path: Path, adapter_path: Path | None, rows: list[tuple
             output = model.generate(
                 input_ids=input_ids, attention_mask=attention,
                 max_new_tokens=max_new_tokens, do_sample=False,
-                pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
+                pad_token_id=tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id,
                 eos_token_id=tokenizer.eos_token_id,
             )
         generated = tokenizer.decode(output[0][input_ids.shape[1]:], skip_special_tokens=True).strip()
