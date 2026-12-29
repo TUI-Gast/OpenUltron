@@ -212,7 +212,7 @@ export function saveAdaptiveLearningPreferences(
     allowTraining: preferences.enabled === true && preferences.allowTraining === true,
   };
   storage.setItem(LEARNING_PREFERENCES_KEY, JSON.stringify(normalized));
-  if (!normalized.enabled) clearTrainingCandidates();
+  if (!normalized.enabled || !normalized.allowTraining) clearTrainingCandidates();
 }
 
 export function readTrainingCandidates(): TrainingCandidate[] {
