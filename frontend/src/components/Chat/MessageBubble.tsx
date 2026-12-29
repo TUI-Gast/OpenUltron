@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
@@ -15,6 +15,7 @@ import { SpeakMessageButton } from './SpeakMessageButton';
 import type { ChatMessage } from '../../types';
 import { stripThinkTags } from '../../lib/message-text';
 import { ConversationLearningActions } from './ConversationLearningActions';
+import { createAutomaticTrainingCandidate, readAdaptiveLearningPreferences, storeTrainingCandidate } from '../../lib/adaptive-brain';
 
 interface Props {
   message: ChatMessage;
@@ -115,6 +116,30 @@ export function MessageBubble({ message, isLive = false, previousUserPrompt = ''
   const isUser = message.role === 'user';
 
   const cleanContent = useMemo(() => stripThinkTags(message.content), [message.content]);
+  // Capture exactly once when a live assistant reply transitions to complete.
+  // Mounting old chat history does not silently re-collect it.
+  const wasLive = useRef(isLive);
+  useEffect(() => {
+    const justFinished = wasLive.current && !isLive;
+    wasLive.current = isLive;
+    if (!justFinished || isUser || message.isResearch || (message.toolCalls?.length ?? 0) > 0) return;
+
+    const consent = readAdaptiveLearningPreferences();
+    const candidate = createAutomaticTrainingCandidate({
+      prompt: previousUserPrompt,
+      assistantResponse: stripThinkTags(message.content),
+      feedback: 'none',
+      sourceModelId: message.telemetry?.model_id || 'unknown',
+    }, consent, message.id);
+    if (!candidate) return;
+    try {
+      storeTrainingCandidate(candidate);
+    } catch {
+      // Learning is best-effort: a full or unavailable local store must never
+      // interrupt chat or change the assistant's completed response.
+    }
+  }, [isLive, isUser, message.id, message.content, message.isResearch, message.toolCalls, message.telemetry?.model_id, previousUserPrompt]);
+
 
   // Build a ref→source lookup once per render. Memoized so the rehype plugin
   // identity stays stable until the source list actually changes.
