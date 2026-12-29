@@ -1,6 +1,7 @@
 import type { ResearchEvent, SSEEvent } from '../types';
 import { getBase, authHeaders } from './api';
 import { timeZoneHeaders } from './timezone';
+import { readSSEEvents } from './sse-parser';
 import { readInferenceConnection, readPersonalCloudKey, defaultProviderBaseUrl } from './inference-providers';
 
 export interface ChatRequest {
@@ -27,36 +28,9 @@ export async function* streamChat(
     throw new Error(`Chat request failed: ${response.status}`);
   }
 
-  const reader = response.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      let currentEvent: string | undefined;
-
-      for (const line of lines) {
-        if (line.startsWith('event: ')) {
-          currentEvent = line.slice(7).trim();
-        } else if (line.startsWith('data: ')) {
-          const data = line.slice(6);
-          if (data === '[DONE]') return;
-          yield { event: currentEvent, data };
-          currentEvent = undefined;
-        } else if (line.trim() === '') {
-          currentEvent = undefined;
-        }
-      }
-    }
-  } finally {
-    reader.releaseLock();
+  for await (const event of readSSEEvents(response)) {
+    if (event.data === '[DONE]') return;
+    yield { event: event.event, data: event.data };
   }
 }
 
@@ -79,34 +53,15 @@ export async function* streamResearch(
     throw new Error(`Research request failed: ${response.status}`);
   }
 
-  const reader = response.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const data = line.slice(6);
-        if (data === '[DONE]') return;
-        try {
-          const parsed = JSON.parse(data) as ResearchEvent;
-          yield parsed;
-          if (parsed.type === 'done') return;
-        } catch {
-          // skip malformed chunks
-        }
-      }
+  for await (const event of readSSEEvents(response)) {
+    if (event.data === '[DONE]') return;
+    try {
+      const parsed = JSON.parse(event.data) as ResearchEvent;
+      yield parsed;
+      if (parsed.type === 'done') return;
+    } catch {
+      // Ignore malformed server events; the next valid event can still complete the stream.
     }
-  } finally {
-    reader.releaseLock();
   }
 }
 
@@ -147,26 +102,12 @@ export async function* streamConfiguredChat(
     });
     if (!response.ok) throw new Error(`Gemini request failed: ${response.status}`);
     if (!response.body) throw new Error('Gemini returned an empty response stream.');
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.startsWith('data:')) continue;
-          const raw = line.slice(5).trim();
-          if (!raw || raw === '[DONE]') continue;
-          const chunk = JSON.parse(raw);
-          const text = chunk.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
-          if (text) yield { event: undefined, data: JSON.stringify({ choices: [{ delta: { content: text } }] }) };
-        }
-      }
-    } finally { reader.releaseLock(); }
+    for await (const event of readSSEEvents(response)) {
+      if (event.data === '[DONE]') return;
+      const chunk = JSON.parse(event.data);
+      const text = chunk.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+      if (text) yield { event: undefined, data: JSON.stringify({ choices: [{ delta: { content: text } }] }) };
+    }
     return;
   }
 
@@ -199,29 +140,14 @@ export async function* streamConfiguredChat(
       throw new Error(`Anthropic request failed: ${response.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`);
     }
     if (!response.body) throw new Error('Anthropic returned an empty response stream.');
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-        let eventName = '';
-        for (const line of lines) {
-          if (line.startsWith('event:')) { eventName = line.slice(6).trim(); continue; }
-          if (!line.startsWith('data:')) continue;
-          const raw = line.slice(5).trim();
-          if (!raw) continue;
-          const chunk = JSON.parse(raw);
-          if (eventName === 'content_block_delta' && chunk.delta?.type === 'text_delta' && chunk.delta.text) {
-            yield { event: undefined, data: JSON.stringify({ choices: [{ delta: { content: chunk.delta.text } }] }) };
-          }
-        }
+    for await (const event of readSSEEvents(response)) {
+      if (event.data === '[DONE]') return;
+      const chunk = JSON.parse(event.data);
+      if ((event.event === 'content_block_delta' || chunk.type === 'content_block_delta') &&
+          chunk.delta?.type === 'text_delta' && chunk.delta.text) {
+        yield { event: undefined, data: JSON.stringify({ choices: [{ delta: { content: chunk.delta.text } }] }) };
       }
-    } finally { reader.releaseLock(); }
+    }
     return;
   }
 
@@ -240,22 +166,8 @@ export async function* streamConfiguredChat(
   });
   if (!response.ok) { const detail = await response.text().catch(() => ''); throw new Error(`AI provider request failed: ${response.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`); }
   if (!response.body) throw new Error('AI server returned an empty response stream.');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue;
-        const data = line.slice(5).trim();
-        if (data === '[DONE]') return;
-        if (data) yield { event: undefined, data };
-      }
-    }
-  } finally { reader.releaseLock(); }
+  for await (const event of readSSEEvents(response)) {
+    if (event.data === '[DONE]') return;
+    if (event.data) yield { event: event.event, data: event.data };
+  }
 }
