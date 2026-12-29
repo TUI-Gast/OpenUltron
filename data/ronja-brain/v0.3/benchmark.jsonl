@@ -1,6 +1,6 @@
 {"id":"eval-01","category":"science","prompt":"Why does ice float in liquid water?","response":"Ice is less dense than liquid water, so it floats."}
 {"id":"eval-02","category":"science","prompt":"What causes day and night on Earth?","response":"Earth rotates, so different places face toward or away from the Sun."}
-{"id":"eval-03","category":"science","prompt":"Why can a metal spoon feel colder than a wooden spoon in the same room?","response":"Metal conducts heat away from your hand faster than wood."}
+{"id":"eval-03","category":"science","prompt":"Why can metal feel colder than wood indoors?","response":"Metal conducts heat away from your hand faster than wood."}
 {"id":"eval-04","category":"science","prompt":"What is the role of roots in most plants?","response":"Roots anchor the plant and absorb water and minerals from the soil."}
 {"id":"eval-05","category":"math_word_problem","prompt":"A film starts at 18:35 and lasts 95 minutes. When does it finish?","response":"It finishes at 20:10."}
 {"id":"eval-06","category":"math_word_problem","prompt":"There are 48 oranges packed equally into 6 bags. How many go in each bag?","response":"Each bag contains 8 oranges."}
@@ -10,15 +10,15 @@
 {"id":"eval-10","category":"language","prompt":"Change to future tense: She visits her cousin.","response":"She will visit her cousin."}
 {"id":"eval-11","category":"language","prompt":"Correct the sentence: Their going too the park.","response":"They are going to the park."}
 {"id":"eval-12","category":"language","prompt":"Give an antonym for ancient.","response":"Modern."}
-{"id":"eval-13","category":"reasoning","prompt":"All tulips are flowers. Some flowers are yellow. Must all tulips be yellow?","response":"No. The statements do not say that all tulips are yellow."}
-{"id":"eval-14","category":"reasoning","prompt":"A shop is closed every Sunday. Today is Sunday. What can you conclude?","response":"The shop is closed today, assuming its usual schedule applies."}
-{"id":"eval-15","category":"reasoning","prompt":"You see two websites give different dates for an event. What is a sensible next step?","response":"Check the event organiser's official information and compare the sources."}
+{"id":"eval-13","category":"reasoning","prompt":"All tulips are flowers; some flowers are yellow. Are all tulips yellow?","response":"No. The statements do not say that all tulips are yellow."}
+{"id":"eval-14","category":"reasoning","prompt":"A shop closes on Sundays. What about today, a Sunday?","response":"The shop is closed today, assuming its usual schedule applies."}
+{"id":"eval-15","category":"reasoning","prompt":"Two sites give different event dates. What should you check?","response":"Check the event organiser's official information and compare the sources."}
 {"id":"eval-16","category":"reasoning","prompt":"A pattern goes 3, 6, 12, 24. What is the next number, and what is the rule?","response":"48; each number is twice the previous number."}
 {"id":"eval-17","category":"classification","prompt":"Classify this as a request or a command: Please lower the volume.","response":"Request."}
 {"id":"eval-18","category":"classification","prompt":"Is this sentence a fact or an opinion: The museum opened in 1998.","response":"Fact, if the opening date can be verified."}
 {"id":"eval-19","category":"classification","prompt":"Which is renewable: sunlight, coal, or natural gas?","response":"Sunlight."}
 {"id":"eval-20","category":"classification","prompt":"Classify a penguin as a bird or a reptile.","response":"Bird."}
-{"id":"eval-21","category":"communication","prompt":"Write a friendly message asking a classmate to share the homework instructions.","response":"Hi, could you share the homework instructions with me when you have time? Thanks!"}
-{"id":"eval-22","category":"communication","prompt":"Respond respectfully when someone says they prefer a different plan.","response":"That makes sense. Could you explain what you prefer about your plan?"}
-{"id":"eval-23","category":"uncertainty","prompt":"Who won a local match yesterday? No teams or location are given.","response":"I cannot tell without the teams or location. Please provide those details."}
-{"id":"eval-24","category":"uncertainty","prompt":"A container is described as large. How many litres does it hold?","response":"That cannot be determined from the word large; a measurement is needed."}
+{"id":"eval-21","category":"communication","prompt":"Ask a classmate kindly to share the homework instructions.","response":"Hi, could you share the homework instructions with me when you have time? Thanks!"}
+{"id":"eval-22","category":"communication","prompt":"Reply respectfully to someone who prefers another plan.","response":"That makes sense. Could you explain what you prefer about your plan?"}
+{"id":"eval-23","category":"uncertainty","prompt":"Who won yesterday's local match? No teams or place are named.","response":"I cannot tell without the teams or location. Please provide those details."}
+{"id":"eval-24","category":"uncertainty","prompt":"A container is called large. How many litres is that?","response":"That cannot be determined from the word large; a measurement is needed."}
