@@ -22,7 +22,7 @@ def make_examples() -> list[dict[str, str]]:
     return [
         {
             "prompt": f"Question: What is {a} plus {b}? Answer:",
-            "response": f" {a + b}.\\n",
+            "response": f" {a + b}." + chr(10),
         }
         for a, b in pairs
     ]
