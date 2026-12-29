@@ -30,7 +30,7 @@ export function defaultProviderBaseUrl(provider: PersonalCloudProvider): string 
   switch (provider) {
     case 'openai': return 'https://api.openai.com/v1';
     case 'openrouter': return 'https://openrouter.ai/api/v1';
-    case 'atlascloud': return '';
+    case 'atlascloud': return 'https://api.atlascloud.ai/v1';
     case 'openai-compatible': return '';
     default: return '';
   }
