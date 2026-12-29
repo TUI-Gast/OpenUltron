@@ -105,7 +105,7 @@ def main() -> int:
         candidate = evaluate_model(model, adapter, rows, args.max_new_tokens)
         delta = candidate["token_f1"] - baseline["token_f1"]
         # A small tolerance avoids rejecting on minor generation variance.
-        passed = math.isfinite(candidate["token_f1"]) and delta >= -0.02
+        passed = math.isfinite(candidate["token_f1"]) and candidate["token_f1"] >= 0.05 and delta >= -0.02
         result = {
             "baseline_score": round(baseline["token_f1"], 6),
             "candidate_score": round(candidate["token_f1"], 6),
