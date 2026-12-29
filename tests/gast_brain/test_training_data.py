@@ -55,5 +55,5 @@ def test_rejects_likely_private_data(tmp_path, private_text):
 def test_rejects_empty_dataset(tmp_path):
     path = tmp_path / "empty.jsonl"
     path.write_text("", encoding="utf-8")
-    with pytest.raises(ValueError, match="No valid approved examples"):
+    with pytest.raises(ValueError, match="No valid training examples"):
         read_approved_jsonl(path)
