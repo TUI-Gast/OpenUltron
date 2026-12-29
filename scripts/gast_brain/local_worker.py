@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 # Running this file directly sets sys.path[0] to scripts/gast_brain, not the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.gast_brain.train_lora import contains_sensitive_text
+from scripts.gast_brain.train_lora import contains_sensitive_text  # noqa: E402
 
 PORT = 8765
 MAX_BODY = 32000
@@ -135,7 +135,9 @@ class GastBrainWorker:
                 "minimum_examples": self.min_examples,
                 "training": bool(self.process and self.process.poll() is None),
                 "active_version": self.state.get("active_version"),
+                "active_adapter_path": str(self.versions_dir / self.state["active_version"] / "adapter" / "adapter") if self.state.get("active_version") else None,
                 "previous_version": self.state.get("previous_version"),
+                "previous_adapter_path": str(self.versions_dir / self.state["previous_version"] / "adapter" / "adapter") if self.state.get("previous_version") not in (None, "base") else None,
                 "candidate_version": self.state.get("candidate_version"),
                 "last_error": self.last_error,
                 "model_path": str(self.model),
@@ -253,6 +255,10 @@ class GastBrainWorker:
         return report
 
     def write_daily_report(self, latest: dict[str, Any] | None = None) -> Path:
+        if latest is None:
+            run_reports = sorted(self.versions_dir.glob("*/run-report.json"), reverse=True)
+            if run_reports:
+                latest = read_json(run_reports[0])
         now = datetime.now(self.tz)
         path = self.reports_dir / (now.strftime("%Y-%m-%d") + ".md")
         lines = [
@@ -308,10 +314,11 @@ class GastBrainWorker:
     def rollback(self) -> dict[str, Any]:
         with self.lock:
             previous = self.state.get("previous_version")
-            if not previous:
-                raise ValueError("No previous adapter is available.")
-            self.state.update({"active_version": previous,
-                               "previous_version": self.state.get("active_version"),
+            if previous is None:
+                raise ValueError("No previous brain version is available.")
+            current = self.state.get("active_version")
+            self.state.update({"active_version": None if previous == "base" else previous,
+                               "previous_version": current or "base",
                                "candidate_version": None, "updated_at": now_utc()})
             atomic_json(self.state_path, self.state)
             return self.state
