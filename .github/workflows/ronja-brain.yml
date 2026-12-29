@@ -21,6 +21,9 @@ on:
       - "tests/learning/test_ronja_brain_v0_2.py"
       - "scripts/ronja_brain_experiment.py"
       - "scripts/ronja_brain_v0_2_comparison.py"
+      - "scripts/ronja_brain_v0_3_benchmark.py"
+      - "data/ronja-brain/v0.3/**"
+      - "tests/learning/test_ronja_brain_v0_3.py"
       - "pyproject.toml"
       - ".github/workflows/ronja-brain.yml"
 
@@ -41,7 +44,7 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e . --no-deps
       - name: Run Ronja Brain tests
-        run: python -m pytest -q tests/learning/test_ronja_brain.py tests/learning/test_ronja_brain_v0_2.py
+        run: python -m pytest -q tests/learning/test_ronja_brain.py tests/learning/test_ronja_brain_v0_2.py tests/learning/test_ronja_brain_v0_3.py
       - name: Compare untrained and trained model on held-out examples
         run: python scripts/ronja_brain_experiment.py
       - name: Run controlled V0.2 objective comparison
