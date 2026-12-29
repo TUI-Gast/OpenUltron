@@ -33,3 +33,24 @@ jobs:
           tests/gast_brain/test_training_data.py
           tests/gast_brain/test_local_worker.py
           tests/gast_brain/test_evaluate_adapter.py
+
+  frontend-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned npm version
+        run: npm install --global npm@11.19.0
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Type-check and build frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Run learning and chat telemetry tests
+        working-directory: frontend
+        run: npx vitest run src/lib/adaptive-brain.test.ts src/lib/chat-telemetry.test.ts
