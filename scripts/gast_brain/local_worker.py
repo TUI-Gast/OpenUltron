@@ -347,6 +347,8 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
                 self.send_header("Vary", "Origin")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                if self.headers.get("Access-Control-Request-Private-Network") == "true":
+                    self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
             payload = json.dumps(value or {}).encode()
