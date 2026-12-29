@@ -37,7 +37,7 @@ The install button uses Chrome's native beforeinstallprompt event and appears on
 
 **Important backend requirement:** installing the PWA installs the web interface, not the Python Ultron server. A working Chromebook experience also requires Gast to be served from an HTTPS deployment with its API endpoints available on the same origin (or a correctly configured secure API origin). The current development setup proxies API requests to a local Ultron process; a static frontend-only host will open the interface but will not make AI chat work. Do not enter a localhost API URL in a hosted Chromebook app—localhost would refer to the Chromebook itself.
 
-**Current status:** PWA installation support is being prepared on the feature branch. This does not mean a public Chromebook URL has been deployed or that hosted AI/API functionality has been verified.
+**Current status:** The native Chrome install-button code, manifest icons, and setup instructions are committed on the feature branch. No public Chromebook URL has been deployed, and hosted AI/API functionality has not been verified.
 
 ## Optional Linux desktop route
 
