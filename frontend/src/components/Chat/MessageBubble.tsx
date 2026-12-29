@@ -16,6 +16,7 @@ import type { ChatMessage } from '../../types';
 import { stripThinkTags } from '../../lib/message-text';
 import { ConversationLearningActions } from './ConversationLearningActions';
 import { createAutomaticTrainingCandidate, readAdaptiveLearningPreferences, storeTrainingCandidate } from '../../lib/adaptive-brain';
+import { pushTrainingCandidateToLocalWorker } from '../../lib/local-brain-worker';
 
 interface Props {
   message: ChatMessage;
@@ -133,7 +134,7 @@ export function MessageBubble({ message, isLive = false, previousUserPrompt = ''
     }, consent, message.id);
     if (!candidate) return;
     try {
-      storeTrainingCandidate(candidate);
+      if (storeTrainingCandidate(candidate)) {\n        void pushTrainingCandidateToLocalWorker(candidate).catch(() => {\n          // The browser queue remains intact; sync can retry when the local worker is available.\n        });\n      }
     } catch {
       // Learning is best-effort: a full or unavailable local store must never
       // interrupt chat or change the assistant's completed response.
