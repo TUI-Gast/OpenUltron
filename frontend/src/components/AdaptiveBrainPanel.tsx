@@ -172,7 +172,7 @@ export function AdaptiveBrainPanel() {
           Worker: {workerStatus.training ? 'training' : 'idle'} · {workerStatus.pending_examples} pending · Active brain: {workerStatus.active_version || 'base model'} · Candidate: {workerStatus.candidate_version || 'none'}
         </p>}
         {workerReport?.available && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-          Latest report: {workerReport.status || 'available'} · {workerReport.run_id || 'daily inspection'}
+          Latest report: {workerReport.latest_run?.status || workerReport.status || 'available'} · {workerReport.latest_run?.run_id || workerReport.date || 'daily inspection'}
         </p>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
