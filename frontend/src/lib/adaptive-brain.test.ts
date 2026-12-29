@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   approveTrainingCandidate,
-  clearTrainingCandidates,
   createTrainingCandidate,
   exportApprovedTrainingExamples,
   isTrainingCandidateApproved,
@@ -167,7 +166,7 @@ describe('local adaptive-learning consent and review storage', () => {
     saveAdaptiveLearningPreferences({ enabled: true, allowTraining: true });
     const candidate = createTrainingCandidate(conversation, consent)!;
     storeTrainingCandidate(candidate);
-    clearTrainingCandidates();
+    saveAdaptiveLearningPreferences({ enabled: false, allowTraining: false });
     expect(readTrainingCandidates()).toHaveLength(0);
   });
 });
