@@ -85,7 +85,8 @@ jobs:
             base="https://github.com/EmbarkStudios/cargo-deny/releases/download/0.21.0/cargo-deny-0.21.0-x86_64-unknown-linux-musl.tar.gz"
             curl --fail --location --retry 3 "$base" --output "$archive"
             curl --fail --location --retry 3 "$base.sha256" --output "$checksum"
-            (cd "$RUNNER_TEMP/cargo-deny" && sha256sum --check "$(basename "$checksum")")
+            expected="$(awk '{print $1}' "$checksum")"
+            printf '%s  %s\n' "$expected" "$archive" | sha256sum --check
             tar -xzf "$archive" -C "$RUNNER_TEMP/cargo-deny"
             binary="$(find "$RUNNER_TEMP/cargo-deny" -type f -name cargo-deny -print -quit)"
             test -n "$binary"
