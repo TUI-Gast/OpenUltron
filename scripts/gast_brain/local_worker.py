@@ -16,6 +16,7 @@ from scripts.gast_brain.adapter_runtime import VllmAdapterRuntime  # noqa: E402
 
 PORT = 8765
 MAX_BODY = 32000
+MAX_CHAT_BODY = 1_000_000
 MAX_TEXT = 6000
 
 def now_utc() -> str:
@@ -471,7 +472,8 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= length <= MAX_BODY:
+                body_limit = MAX_CHAT_BODY if self.path == "/v1/chat/completions" else MAX_BODY
+                if not 1 <= length <= body_limit:
                     raise ValueError("Invalid request body size.")
                 value = json.loads(self.rfile.read(length))
                 if self.path == "/v1/chat/completions":
