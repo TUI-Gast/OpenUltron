@@ -2,6 +2,12 @@ import type { ModelInfo, SavingsData, ServerInfo } from '../types';
 import { serializeToolCallArguments } from './tool-call';
 import { timeZoneHeaders } from './timezone';
 import { getPhonePairKey } from './vault';
+import {
+  BROWSER_MODEL_PREFIX,
+  OLLAMA_MODEL_PREFIX,
+  localModelManager,
+  listBrowserModels,
+} from './local-models';
 
 // ---------------------------------------------------------------------------
 // Supabase config
@@ -189,18 +195,26 @@ export async function resetInferenceSource(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function fetchModels(): Promise<ModelInfo[]> {
-  if (isTauri()) {
-    try {
+  // Local models are discovered first so browser inference remains usable even
+  // when the cloud API is temporarily unavailable.
+  const localModels = isTauri()
+    ? listBrowserModels()
+    : await localModelManager.list();
+  let remoteModels: ModelInfo[] = [];
+  try {
+    if (isTauri()) {
       const result = await tauriInvoke<{ data?: ModelInfo[] }>('fetch_models');
-      return result?.data || [];
-    } catch {
-      // Fall through to fetch
+      remoteModels = result?.data || [];
+    } else {
+      const res = await apiFetch(`/v1/models`);
+      if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
+      const data = await res.json();
+      remoteModels = data.data || [];
     }
+  } catch (error) {
+    if (localModels.length === 0) throw error;
   }
-  const res = await apiFetch(`/v1/models`);
-  if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
-  const data = await res.json();
-  return data.data || [];
+  return [...remoteModels, ...localModels];
 }
 
 export async function fetchRecommendedModel(): Promise<{ model: string; reason: string }> {
@@ -209,13 +223,30 @@ export async function fetchRecommendedModel(): Promise<{ model: string; reason: 
   return res.json();
 }
 
-export async function pullModel(modelName: string): Promise<void> {
-  // Cloud-hosted models are already available from their provider and must never
-  // be sent to the Ollama registry pull endpoint.
+export async function pullModel(modelName: string, onProgress?: (progress: number, status: string) => void): Promise<void> {
+  // Provider-owned and hosted cloud models must never be sent to the server's
+  // Ollama registry pull endpoint.
   const cloudPrefixes = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/'];
   if (cloudPrefixes.some((prefix) => modelName.startsWith(prefix))) return;
+  if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
+    const rawModel = modelName.slice(OLLAMA_MODEL_PREFIX.length);
+    if (isTauri()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('pull_ollama_model', { modelName: rawModel });
+    } else {
+      await localModelManager.download(modelName, onProgress);
+    }
+    return;
+  }
+  if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
+    await localModelManager.download(modelName, onProgress);
+    return;
+  }
+  // In the hosted production app, only explicit local-provider IDs may pull
+  // directly from the user's browser/device. Never ask Render to pull an
+  // unqualified model into its own Ollama runtime.
   if (!isTauri() && import.meta.env.PROD) {
-    throw new Error('Local model downloads are unavailable in hosted Gast. Choose a model already configured on the server.');
+    throw new Error('Server models are managed by Gast. Use the Ollama or Browser local-engine entries for local downloads.');
   }
   // In Tauri, go through the Rust backend directly (avoids CORS / timeout
   // issues with long model downloads via fetch).
@@ -240,6 +271,20 @@ export async function pullModel(modelName: string): Promise<void> {
 }
 
 export async function deleteModel(modelName: string): Promise<void> {
+  if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
+    const rawModel = modelName.slice(OLLAMA_MODEL_PREFIX.length);
+    if (isTauri()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('delete_ollama_model', { modelName: rawModel });
+    } else {
+      await localModelManager.remove(modelName);
+    }
+    return;
+  }
+  if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
+    await localModelManager.remove(modelName);
+    return;
+  }
   if (isTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -261,6 +306,25 @@ export async function deleteModel(modelName: string): Promise<void> {
 const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/'];
 
 export async function preloadModel(modelName: string, owner?: string): Promise<void> {
+  // Browser models are loaded by their provider when selected.
+  if (modelName.startsWith(BROWSER_MODEL_PREFIX)) {
+    await localModelManager.download(modelName);
+    return;
+  }
+  // Ollama models are loaded by the configured local Ollama instance.
+  if (modelName.startsWith(OLLAMA_MODEL_PREFIX)) {
+    const response = await fetch(`${(await import('./local-models')).getOllamaUrl()}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelName.slice(OLLAMA_MODEL_PREFIX.length), prompt: '', keep_alive: '5m' }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) throw new Error(`Ollama model load failed: ${response.status}`);
+    return;
+  }
+  // Hosted server models are already managed by Gast; do not probe the
+  // visitor's localhost for an unqualified server model id.
+  if (!isTauri() && import.meta.env.PROD) return;
   // Cloud models don't need Ollama preloading
   if (owner === 'litellm' || _CLOUD_PREFIXES.some(p => modelName.startsWith(p))) {
     return;

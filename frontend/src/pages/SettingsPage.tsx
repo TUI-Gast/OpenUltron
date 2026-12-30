@@ -19,9 +19,9 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAppStore, type ThemeMode } from '../lib/store';
+import { authHeaders } from '../lib/api';
 import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
 import {
-  authHeaders,
   checkHealth,
   fetchModels,
   fetchSpeechHealth,
@@ -39,36 +39,226 @@ import {
   type MemoryStats,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+import {
+  BROWSER_MODEL_PREFIX,
+  OLLAMA_MODEL_PREFIX,
+  browserModelCatalogue,
+  getBrowserRuntimeCapabilities,
+  getOllamaUrl,
+  listBrowserModels,
+  listOllamaModels,
+  isLocalModelId,
+  localModelManager,
+  saveOllamaUrl,
+} from '../lib/local-models';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
-function OllamaModelList() {
-  const [models, setModels] = useState<Array<{ name: string; size?: number }>>([]);
+function HostedServerModelList() {
+  const [models, setModels] = useState<string[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+
   useEffect(() => {
-    if (isTauri()) {
-      fetch('http://localhost:11434/api/tags')
-        .then(r => r.json())
-        .then(data => setModels((data.models || []).map((m: any) => ({ name: m.name, size: m.size }))))
-        .catch(() => setModels([]));
-      return;
-    }
+    let active = true;
     fetchModels()
-      .then(data => setModels(data.map(model => ({ name: model.id }))))
-      .catch(() => setModels([]));
+      .then((available) => {
+        if (!active) return;
+        setModels(available.filter((model) => !isLocalModelId(model.id)).map((model) => model.id));
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (active) setStatus('unavailable');
+      });
+    return () => { active = false; };
   }, []);
-  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No models available</span>;
+
+  if (status === 'loading') return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Loading…</span>;
+  if (status === 'unavailable') return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Server models unavailable</span>;
+  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No server models configured</span>;
   return (
     <div className="flex flex-wrap gap-1">
-      {models.map(m => (
-        <span key={m.name} className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px]"
-          style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>
-          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-success)', display: 'inline-block' }} />
-          {m.size ? `${m.name} (${(m.size / 1e9).toFixed(1)} GB)` : m.name}
-        </span>
+      {models.map((model) => (
+        <span key={model} className="px-2 py-0.5 rounded text-[10px] break-all"
+          style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>{model}</span>
       ))}
     </div>
   );
 }
+
+function LocalEngineManager() {
+  const [ollamaUrl, setOllamaUrl] = useState(getOllamaUrl());
+  const [ollamaState, setOllamaState] = useState<'checking' | 'connected' | 'offline'>('checking');
+  const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+  const [ollamaError, setOllamaError] = useState('');
+  const [ollamaPullName, setOllamaPullName] = useState('');
+  const [downloadState, setDownloadState] = useState<{ id: string; progress: number; status: string } | null>(null);
+  const [downloadError, setDownloadError] = useState('');
+  const [installedBrowserModels, setInstalledBrowserModels] = useState(
+    () => new Set(listBrowserModels().map((model) => model.id.slice(BROWSER_MODEL_PREFIX.length))),
+  );
+  const capabilities = getBrowserRuntimeCapabilities();
+
+  const refreshOllama = useCallback(async () => {
+    setOllamaState('checking');
+    setOllamaError('');
+    try {
+      const models = await listOllamaModels();
+      setOllamaModels(models.map((model) => model.id.slice(OLLAMA_MODEL_PREFIX.length)));
+      setOllamaState('connected');
+    } catch (error) {
+      setOllamaModels([]);
+      setOllamaState('offline');
+      setOllamaError(error instanceof Error ? error.message : String(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshOllama();
+  }, [refreshOllama]);
+
+  const saveAndTestOllama = async () => {
+    try {
+      saveOllamaUrl(ollamaUrl);
+      setOllamaUrl(getOllamaUrl());
+      await refreshOllama();
+    } catch (error) {
+      setOllamaState('offline');
+      setOllamaError(error instanceof Error ? error.message : 'Invalid Ollama URL.');
+    }
+  };
+
+  const installBrowserModel = async (id: string) => {
+    setDownloadError('');
+    setDownloadState({ id, progress: 0, status: 'Preparing browser runtime…' });
+    try {
+      await localModelManager.download(`${BROWSER_MODEL_PREFIX}${id}`, (progress, status) => {
+        setDownloadState({ id, progress, status });
+      });
+      setInstalledBrowserModels(new Set([...installedBrowserModels, id]));
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDownloadState(null);
+    }
+  };
+
+  const removeBrowserModel = async (id: string) => {
+    await localModelManager.remove(`${BROWSER_MODEL_PREFIX}${id}`);
+    setInstalledBrowserModels((current) => {
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+  };
+
+  const pullOllamaModel = async () => {
+    const name = ollamaPullName.trim();
+    if (!name) return;
+    setDownloadError('');
+    setDownloadState({ id: name, progress: 0, status: 'Connecting to Ollama…' });
+    try {
+      await localModelManager.download(`${OLLAMA_MODEL_PREFIX}${name}`, (progress, status) => {
+        setDownloadState({ id: name, progress, status });
+      });
+      setOllamaPullName('');
+      await refreshOllama();
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDownloadState(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg p-3 space-y-2" style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Ollama on your computer</div>
+          <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+            <span className="w-2 h-2 rounded-full" style={{ background: ollamaState === 'connected' ? 'var(--color-success)' : 'var(--color-text-tertiary)' }} />
+            {ollamaState === 'checking' ? 'Checking…' : ollamaState === 'connected' ? 'Connected' : 'Not reachable'}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input value={ollamaUrl} onChange={(event) => setOllamaUrl(event.target.value)} aria-label="Ollama server URL"
+            placeholder="http://localhost:11434"
+            className="min-w-0 flex-1 text-xs px-2 py-1.5 rounded-lg"
+            style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+          <button type="button" onClick={() => void saveAndTestOllama()} className="text-xs px-3 py-1.5 rounded-lg cursor-pointer"
+            style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>Save & test</button>
+          <button type="button" onClick={() => void refreshOllama()} className="text-xs px-3 py-1.5 rounded-lg cursor-pointer"
+            style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>Refresh</button>
+        </div>
+        {ollamaError && <p className="text-xs break-words" style={{ color: 'var(--color-error)' }}>{ollamaError}</p>}
+        {ollamaState === 'connected' && (
+          <div className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+            {ollamaModels.length ? `Installed models: ${ollamaModels.join(', ')}` : 'Connected — no models are installed yet.'}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <input value={ollamaPullName} onChange={(event) => setOllamaPullName(event.target.value)} aria-label="Ollama model name"
+            placeholder="Model name, e.g. qwen2.5:0.5b"
+            className="min-w-0 flex-1 text-xs px-2 py-1.5 rounded-lg"
+            style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+          <button type="button" onClick={() => void pullOllamaModel()} disabled={!ollamaPullName.trim() || ollamaState !== 'connected' || !!downloadState}
+            className="text-xs px-3 py-1.5 rounded-lg cursor-pointer disabled:opacity-40"
+            style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>Pull model</button>
+        </div>
+        <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+          For a hosted HTTPS site, Ollama must allow this site's origin in OLLAMA_ORIGINS. Your browser may also ask permission to access the local network.
+        </p>
+      </div>
+
+      <div className="rounded-lg p-3 space-y-2" style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Gast Browser Engine</div>
+          <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+            {capabilities.webgpu ? 'WebGPU detected · automatic' : capabilities.wasm ? 'WASM detected · automatic fallback' : 'Inference unsupported'}
+          </span>
+        </div>
+        <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+          Runs in this browser. Model files download to this browser's cache; the first download needs internet and storage.
+          {capabilities.deviceMemoryGB !== null ? ` Device memory reported: ${capabilities.deviceMemoryGB} GB.` : ''}
+          { !capabilities.secureContext ? ' WebGPU needs HTTPS; Gast will use WASM when available.' : '' }
+          {' '}Choose the small SmolLM2 model in the chat model picker and Gast will download it automatically on first use; no terminal, extension, or browser settings are needed.
+        </p>
+        {browserModelCatalogue().map((model) => {
+          const installed = installedBrowserModels.has(model.id);
+          const downloading = downloadState?.id === model.id;
+          return (
+            <div key={model.id} className="flex flex-wrap items-center justify-between gap-2 py-2" style={{ borderTop: '1px solid var(--color-border-subtle)' }}>
+              <div className="min-w-0">
+                <div className="text-xs font-medium break-all" style={{ color: 'var(--color-text)' }}>{model.id}</div>
+                <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>{model.size} · {model.description}</div>
+                {downloading && <div className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{downloadState.status} {downloadState.progress ? `· ${downloadState.progress}%` : ''}</div>}
+              </div>
+              {installed ? (
+                <button type="button" onClick={() => void removeBrowserModel(model.id)} className="text-xs px-2 py-1 rounded cursor-pointer"
+                  style={{ color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}>Remove from list</button>
+              ) : (
+                <button type="button" onClick={() => void installBrowserModel(model.id)} disabled={!!downloadState || !capabilities.wasm}
+                  className="text-xs px-2 py-1 rounded cursor-pointer disabled:opacity-40"
+                  style={{ color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                  {downloading ? 'Preparing…' : model.id === 'onnx-community/SmolLM2-360M-ONNX' ? 'Download now' : 'Download'}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {downloadState && (
+        <div className="space-y-1">
+          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-bg-tertiary)' }}>
+            <div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, downloadState.progress))}%`, background: 'var(--color-accent)' }} />
+          </div>
+          <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>{downloadState.status}</p>
+        </div>
+      )}
+      {downloadError && <p className="text-xs break-words" style={{ color: 'var(--color-error)' }}>{downloadError}</p>}
+    </div>
+  );
+}
+
 function ApiKeyInput({
   keyName,
   placeholder,
@@ -676,18 +866,12 @@ export function SettingsPage() {
 
           {/* Models */}
           <Section title="Models">
-            <SettingRow label={isTauri() ? "Local models (Ollama)" : "Server models"} description={isTauri() ? "Models available for local inference" : "Models available on the hosted Gast server"}>
-              <OllamaModelList />
-            </SettingRow>
-                        {isTauri() ? (
-              <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
-                Run <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> in your terminal to add more models
-              </div>
-            ) : (
-              <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
-                Local Ollama downloads are unavailable in the hosted browser app. Use a model already configured on the Gast server.
-              </div>
+            {!isTauri() && (
+              <SettingRow label="Gast server models" description="Models available through the hosted Gast API">
+                <HostedServerModelList />
+              </SettingRow>
             )}
+            <LocalEngineManager />
             <SettingRow label="Cloud providers" description="Green dot means API key is configured">
               <div className="flex flex-wrap gap-3">
                 <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
