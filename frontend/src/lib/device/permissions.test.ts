@@ -99,4 +99,25 @@ describe('Gast Device Agent permissions', () => {
     expect(state.schemaVersion).toBe(1);
     expect(state.updatedAt).toBe(0);
   });
+
+  it('keeps the in-memory action gate closed if revocation storage fails', () => {
+    const values = new Map<string, string>([[
+      DEVICE_PERMISSION_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        enabled: true,
+        capabilities: ['files.read'],
+        updatedAt: 1,
+      }),
+    ]]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: () => { throw new Error('storage is read-only'); },
+      removeItem: (key: string) => { values.delete(key); },
+    });
+
+    disableDeviceAgent();
+    expect(decideDeviceAction('files.read').allowed).toBe(false);
+    expect(values.has(DEVICE_PERMISSION_KEY)).toBe(false);
+  });
 });
