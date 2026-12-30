@@ -136,3 +136,24 @@ def test_revocation_kills_worker_when_graceful_termination_times_out(tmp_path: P
 
     assert process.terminated is True
     assert process.killed is True
+
+
+def test_revocation_before_finalization_does_not_recreate_candidate_or_consumed_archive(tmp_path: Path) -> None:
+    model = tmp_path / "model"
+    model.mkdir()
+    worker = GastBrainWorker(model, tmp_path / "data")
+    worker.set_consent(True)
+    row = {
+        "id": "turn-finalize",
+        "prompt": "Explain a science concept clearly.",
+        "answer": "A useful and clear educational explanation.",
+        "sourceModelId": "local-test-model",
+        "createdAt": "2026-12-30T08:00:00Z",
+    }
+    assert worker.add_interaction(row) is True
+    worker.set_consent(False)
+    finalized = worker.finalize_batch([row], "candidate-after-revoke", passed=True)
+    assert finalized is False
+    assert worker.state.get("candidate_version") is None
+    assert worker.queue() == []
+    assert not worker.consumed_path.exists()
