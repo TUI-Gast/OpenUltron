@@ -8,12 +8,12 @@ Provide one Gast task and permission system across web/PWA and optional native c
 
 Implemented in `frontend/src/lib/device/`:
 
-- `detectDeviceCapabilities()` detects platform hints, browser/PWA state, secure-context status, hardware concurrency, exposed device-memory hints, browser-origin storage estimates, and supported browser APIs.
+- `detectDeviceCapabilities()` detects platform hints, browser/PWA state, secure-context status, hardware concurrency, exposed device-memory hints, browser-origin storage estimates, and supported browser APIs. Hardware values are hints, not a complete hardware inventory; iPadOS desktop-style Safari user agents are handled.
 - WebGPU is reported usable only after requesting an adapter and successfully creating a temporary device. The temporary device is immediately destroyed.
 - Storage estimates describe the current browser origin's quota/usage. They are not a measurement of total physical disk space.
 - Detection does not request permissions or access user files, camera, microphone, clipboard, Bluetooth or USB.
 - Device Agent permissions are disabled by default and each capability is granted separately.
-- Disabling Device Agent clears all Gast-level grants.
+- Disabling Device Agent clears all Gast-level grants. If browser storage cannot persist a permission change, the permission gate fails closed for the current page session and the settings UI reports the failure.
 - Write, external and system-risk actions are marked as requiring a separate per-action confirmation.
 
 ## Permission layers
