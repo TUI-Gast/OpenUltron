@@ -39,6 +39,7 @@ export function DeviceAgentSettings() {
   const [device, setDevice] = useState<DeviceCapabilities | null>(null);
   const [permission, setPermission] = useState<DevicePermissionState>(() => getDevicePermissionState());
   const [scanning, setScanning] = useState(false);
+  const [permissionError, setPermissionError] = useState('');
 
   const refresh = useCallback(async () => {
     setScanning(true);
@@ -54,11 +55,21 @@ export function DeviceAgentSettings() {
   }, [refresh]);
 
   const toggleAgent = (enabled: boolean) => {
-    setPermission(enabled ? enableDeviceAgent([]) : disableDeviceAgent());
+    setPermissionError('');
+    const next = enabled ? enableDeviceAgent([]) : disableDeviceAgent();
+    setPermission(next);
+    if (enabled && !next.enabled) {
+      setPermissionError('Gast could not save this permission choice in browser storage. Device access remains disabled.');
+    }
   };
 
   const toggleCapability = (capability: DeviceCapability, checked: boolean) => {
-    setPermission(setDeviceCapability(capability, checked));
+    setPermissionError('');
+    const next = setDeviceCapability(capability, checked);
+    setPermission(next);
+    if (permission.enabled && !next.enabled) {
+      setPermissionError('Gast could not save this permission change. Device access has been disabled for safety.');
+    }
   };
 
   return (
@@ -116,6 +127,12 @@ export function DeviceAgentSettings() {
         </span>
         <input type="checkbox" checked={permission.enabled} onChange={(e) => toggleAgent(e.target.checked)} />
       </label>
+
+      {permissionError && (
+        <p role="alert" className="text-xs mt-2" style={{ color: 'var(--color-error)' }}>
+          {permissionError}
+        </p>
+      )}
 
       {permission.enabled && (
         <div className="pt-2">
