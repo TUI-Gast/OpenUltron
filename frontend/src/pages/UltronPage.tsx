@@ -190,7 +190,7 @@ function systemPrompt(s: Settings, brief = false): string {
   );
 }
 
-function cleanForSpeech(text: string, creator = ''): string {
+function cleanForSpeech(text: string, _creator = ''): string {
   const by = 'created by TUI_Gast';
   return text
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
