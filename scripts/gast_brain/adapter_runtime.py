@@ -52,6 +52,11 @@ class VllmAdapterRuntime:
             raise RuntimeError(
                 "vLLM is not installed in this Python environment. Install the optional inference-vllm extra."
             )
+        config = json.loads((adapter_path / "adapter_config.json").read_text(encoding="utf-8"))
+        rank = config.get("r", 8)
+        supported_ranks = {1, 8, 16, 32, 64, 128, 256, 320, 512}
+        if type(rank) is not int or rank not in supported_ranks:
+            raise ValueError("Adapter rank is not supported by the configured vLLM runtime.")
         return [
             executable,
             "serve",
@@ -64,7 +69,7 @@ class VllmAdapterRuntime:
             "--max-loras",
             "1",
             "--max-lora-rank",
-            "8",
+            str(rank),
             "--lora-modules",
             f"{ADAPTER_MODEL_ID}={adapter_path}",
         ]
