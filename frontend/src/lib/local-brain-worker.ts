@@ -92,6 +92,50 @@ export async function fetchLocalWorkerReport(): Promise<any> {
   return workerRequest('/v1/report/latest', { method: 'GET' });
 }
 
+export async function promoteLocalBrain(version: string): Promise<any> {
+  if (!version.trim()) throw new Error('Choose an evaluated candidate version first.');
+  return workerRequest('/v1/brain/promote', {
+    method: 'POST',
+    body: JSON.stringify({ version }),
+  });
+}
+
+export async function rollbackLocalBrain(): Promise<any> {
+  return workerRequest('/v1/brain/rollback', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function localWorkerChatResponse(request: {
+  model: string;
+  messages: Array<{ role: string; content: string }>;
+  stream: true;
+  temperature?: number;
+  max_tokens?: number;
+}, signal?: AbortSignal): Promise<Response> {
+  const connection = readLocalWorkerConnection();
+  if (!connection.token) throw new Error('Local worker token is not configured in this browser session.');
+  const response = await fetch(connection.baseUrl + '/v1/chat/completions', {
+    method: 'POST',
+    mode: 'cors',
+    credentials: 'omit',
+    cache: 'no-store',
+    headers: {
+      Authorization: 'Bearer ' + connection.token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error || 'Gast local inference failed (' + response.status + ').');
+  }
+  if (!response.body) throw new Error('Gast local inference returned an empty stream.');
+  return response;
+}
+
 export function localWorkerConfigured(): boolean {
   return !!readLocalWorkerConnection().token;
 }

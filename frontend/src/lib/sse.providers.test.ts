@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveInferenceConnection, savePersonalCloudKey } from './inference-providers';
 import { streamConfiguredChat } from './sse';
+import { saveLocalWorkerConnection } from './local-brain-worker';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -112,5 +113,44 @@ describe('direct provider chat streaming', () => {
     for await (const _event of streamConfiguredChat(request)) { /* consume stream */ }
 
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions');
+  });
+});
+
+
+describe('Gast local adapter chat routing', () => {
+  it('uses the promoted local adapter before any configured cloud provider', async () => {
+    saveLocalWorkerConnection('http://127.0.0.1:8765', 't'.repeat(48));
+    saveInferenceConnection({ mode: 'personal-cloud', provider: 'openai', model: 'cloud-model' });
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ inference_ready: true }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      }))
+      .mockResolvedValueOnce(eventStream([
+        'data: {"choices":[{"delta":{"content":"Local Gast"}}]}\n\n',
+        'data: [DONE]\n\n',
+      ]));
+
+    const events = [];
+    for await (const event of streamConfiguredChat(request)) events.push(event);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:8765/v1/status');
+    expect(fetchMock.mock.calls[1][0]).toBe('http://127.0.0.1:8765/v1/chat/completions');
+    expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({
+      Authorization: 'Bearer ' + 't'.repeat(48),
+    });
+    expect(JSON.parse(events[0].data).choices[0].delta.content).toBe('Local Gast');
+  });
+
+  it('fails closed if the configured local worker cannot be checked', async () => {
+    saveLocalWorkerConnection('http://127.0.0.1:8765', 't'.repeat(48));
+    saveInferenceConnection({ mode: 'personal-cloud', provider: 'openai', model: 'cloud-model' });
+    fetchMock.mockRejectedValueOnce(new Error('worker offline'));
+
+    await expect(async () => {
+      for await (const _event of streamConfiguredChat(request)) { /* consume stream */ }
+    }).rejects.toThrow('worker offline');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:8765/v1/status');
   });
 });

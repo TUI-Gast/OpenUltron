@@ -12,9 +12,11 @@ from zoneinfo import ZoneInfo
 # Running this file directly sets sys.path[0] to scripts/gast_brain, not the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.gast_brain.train_lora import contains_sensitive_text  # noqa: E402
+from scripts.gast_brain.adapter_runtime import VllmAdapterRuntime  # noqa: E402
 
 PORT = 8765
 MAX_BODY = 32000
+MAX_CHAT_BODY = 1_000_000
 MAX_TEXT = 6000
 
 def now_utc() -> str:
@@ -57,7 +59,8 @@ def validate_interaction(item: Any) -> dict[str, str]:
 class GastBrainWorker:
     def __init__(self, model: Path, data_dir: Path, min_examples: int = 24,
                  batch_limit: int = 256, interval_hours: float = 6,
-                 timezone_name: str | None = None) -> None:
+                 timezone_name: str | None = None, serve_adapter: bool = False,
+                 inference_port: int = 8766) -> None:
         self.model = model.expanduser().resolve()
         if not self.model.is_dir():
             raise ValueError(f"Local model directory does not exist: {self.model}")
@@ -83,6 +86,34 @@ class GastBrainWorker:
             "active_version": None, "previous_version": None,
             "candidate_version": None, "updated_at": now_utc()
         })
+        self.adapter_runtime = VllmAdapterRuntime(self.model, port=inference_port) if serve_adapter else None
+        self.inference_version: str | None = None
+        self.inference_error = ""
+
+    def _adapter_path(self, version: str) -> Path:
+        return self.versions_dir / version / "adapter" / "adapter"
+
+    def activate_inference(self) -> None:
+        if self.adapter_runtime is None:
+            return
+        version = self.state.get("active_version")
+        if not version:
+            self.adapter_runtime.stop()
+            self.inference_version = None
+            self.inference_error = ""
+            return
+        adapter = self._adapter_path(version)
+        if self.inference_version == version and self.adapter_runtime.ready():
+            return
+        try:
+            self.adapter_runtime.start(adapter)
+            self.inference_version = version
+            self.inference_error = ""
+        except Exception as exc:
+            self.inference_version = None
+            self.inference_error = str(exc)
+            raise
+
 
     def queue(self) -> list[dict[str, str]]:
         rows = []
@@ -139,6 +170,11 @@ class GastBrainWorker:
                 "previous_version": self.state.get("previous_version"),
                 "previous_adapter_path": str(self.versions_dir / self.state["previous_version"] / "adapter" / "adapter") if self.state.get("previous_version") not in (None, "base") else None,
                 "candidate_version": self.state.get("candidate_version"),
+                "inference_enabled": self.adapter_runtime is not None,
+                "inference_ready": bool(self.adapter_runtime and self.adapter_runtime.ready()),
+                "inference_model": "gast-brain" if self.inference_version else None,
+                "inference_version": self.inference_version,
+                "inference_error": self.inference_error,
                 "last_error": self.last_error,
                 "model_path": str(self.model),
             }
@@ -305,10 +341,22 @@ class GastBrainWorker:
         if run.get("status") != "evaluated" or not (run.get("evaluation") or {}).get("passed"):
             raise ValueError("Only a passing evaluated candidate can be promoted.")
         with self.lock:
+            previous_state = dict(self.state)
             self.state.update({"previous_version": self.state.get("active_version") or "base",
                                "active_version": version, "candidate_version": None,
                                "updated_at": now_utc()})
             atomic_json(self.state_path, self.state)
+        try:
+            self.activate_inference()
+        except Exception:
+            with self.lock:
+                self.state = previous_state
+                atomic_json(self.state_path, self.state)
+            try:
+                self.activate_inference()
+            except Exception:
+                pass
+            raise
         self.write_daily_report()
         return self.state
 
@@ -317,11 +365,23 @@ class GastBrainWorker:
             previous = self.state.get("previous_version")
             if previous is None:
                 raise ValueError("No previous brain version is available.")
+            previous_state = dict(self.state)
             current = self.state.get("active_version")
             self.state.update({"active_version": None if previous == "base" else previous,
                                "previous_version": current or "base",
                                "candidate_version": None, "updated_at": now_utc()})
             atomic_json(self.state_path, self.state)
+        try:
+            self.activate_inference()
+        except Exception:
+            with self.lock:
+                self.state = previous_state
+                atomic_json(self.state_path, self.state)
+            try:
+                self.activate_inference()
+            except Exception:
+                pass
+            raise
         self.write_daily_report()
         return self.state
 
@@ -348,15 +408,17 @@ class GastBrainWorker:
         self.stop_event.set()
         if self.process and self.process.poll() is None:
             self.process.terminate()
+        if self.adapter_runtime is not None:
+            self.adapter_runtime.stop()
 
 def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
     class Handler(BaseHTTPRequestHandler):
         server_version = "GastLocalWorker/0.4"
+        protocol_version = "HTTP/1.1"
         def log_message(self, fmt: str, *args: Any) -> None:
             return
-        def respond(self, code: int, value: dict[str, Any] | None = None) -> None:
+        def cors_headers(self) -> None:
             origin = self.headers.get("Origin", "")
-            self.send_response(code)
             if origin in origins:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
@@ -364,6 +426,10 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
                 self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
                 if self.headers.get("Access-Control-Request-Private-Network") == "true":
                     self.send_header("Access-Control-Allow-Private-Network", "true")
+
+        def respond(self, code: int, value: dict[str, Any] | None = None) -> None:
+            self.send_response(code)
+            self.cors_headers()
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
             payload = json.dumps(value or {}).encode()
@@ -406,10 +472,54 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= length <= MAX_BODY:
+                body_limit = MAX_CHAT_BODY if self.path == "/v1/chat/completions" else MAX_BODY
+                if not 1 <= length <= body_limit:
                     raise ValueError("Invalid request body size.")
                 value = json.loads(self.rfile.read(length))
-                if self.path == "/v1/consent":
+                if self.path == "/v1/chat/completions":
+                    runtime = worker.adapter_runtime
+                    if runtime is None or not runtime.ready():
+                        self.respond(503, {"error": "No promoted Gast adapter is being served. Start the worker with --serve-adapter and promote an evaluated adapter."})
+                        return
+                    if not isinstance(value, dict) or not isinstance(value.get("messages"), list):
+                        raise ValueError("Chat request must include a messages array.")
+                    connection, upstream = runtime.request(value)
+                    if upstream.status >= 400:
+                        raw = upstream.read(MAX_BODY)
+                        connection.close()
+                        try:
+                            detail = json.loads(raw.decode("utf-8"))
+                        except (UnicodeDecodeError, json.JSONDecodeError):
+                            detail = {"error": raw.decode("utf-8", errors="replace")[:1000]}
+                        self.respond(upstream.status, detail if isinstance(detail, dict) else {"error": "vLLM request failed."})
+                        return
+                    self.send_response(upstream.status)
+                    self.cors_headers()
+                    self.send_header("Content-Type", upstream.getheader("Content-Type", "text/event-stream"))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    try:
+                        while True:
+                            chunk = upstream.read1(8192)
+                            if not chunk:
+                                break
+                            self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii") + chunk + b"\r\n")
+                            self.wfile.flush()
+                        self.wfile.write(b"0\r\n\r\n")
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    finally:
+                        connection.close()
+                elif self.path == "/v1/brain/promote":
+                    version = value.get("version") if isinstance(value, dict) else None
+                    if not isinstance(version, str) or not version:
+                        raise ValueError("A candidate version is required.")
+                    self.respond(200, worker.promote(version))
+                elif self.path == "/v1/brain/rollback":
+                    self.respond(200, worker.rollback())
+                elif self.path == "/v1/consent":
                     enabled = isinstance(value, dict) and value.get("enabled") is True
                     worker.set_consent(enabled)
                     self.respond(200, {"consent_enabled": enabled})
@@ -452,6 +562,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--promote", metavar="VERSION")
     parser.add_argument("--rollback", action="store_true")
     parser.add_argument("--report-now", action="store_true")
+    parser.add_argument("--serve-adapter", action="store_true",
+                        help="Serve the explicitly promoted local PEFT adapter through loopback vLLM.")
+    parser.add_argument("--inference-port", type=int, default=8766)
     return parser.parse_args()
 
 def main() -> int:
@@ -460,7 +573,8 @@ def main() -> int:
         if args.port != PORT:
             raise ValueError(f"This service uses fixed loopback port {PORT}.")
         worker = GastBrainWorker(args.model, args.data_dir, args.min_examples,
-                                 args.batch_limit, args.interval_hours, args.timezone)
+                                 args.batch_limit, args.interval_hours, args.timezone,
+                                 serve_adapter=args.serve_adapter, inference_port=args.inference_port)
         if args.promote:
             print(json.dumps(worker.promote(args.promote), indent=2)); return 0
         if args.rollback:
@@ -479,6 +593,9 @@ def main() -> int:
         print(f"Local token (paste into Gast settings): {token}")
         print(f"Token file: {worker.data_dir / 'service-token'}")
         print("No model downloads or cloud uploads.")
+        if args.serve_adapter:
+            worker.activate_inference()
+            print(f"Adapter inference: http://127.0.0.1:{args.inference_port}/v1/chat/completions")
         scheduler = threading.Thread(target=worker.run, daemon=True, name="gast-brain-scheduler")
         scheduler.start()
         server = ThreadingHTTPServer((args.host, args.port), make_handler(worker, token, origins))

@@ -3,6 +3,7 @@ import { getBase, authHeaders, isTauri } from './api';
 import { timeZoneHeaders } from './timezone';
 import { readSSEEvents } from './sse-parser';
 import { readInferenceConnection, readPersonalCloudKey, defaultProviderBaseUrl } from './inference-providers';
+import { fetchLocalWorkerStatus, localWorkerChatResponse, localWorkerConfigured } from './local-brain-worker';
 
 export interface ChatRequest {
   model: string;
@@ -81,6 +82,21 @@ export async function* streamConfiguredChat(
   if (isTauri()) {
     yield* streamChat(request, signal);
     return;
+  }
+
+  // A connected worker with an approved adapter takes precedence over cloud
+  // providers. If it is configured but unreachable, fail closed rather than
+  // silently sending this conversation to another service.
+  if (localWorkerConfigured()) {
+    const status = await fetchLocalWorkerStatus();
+    if (status.inference_ready === true) {
+      const response = await localWorkerChatResponse(request, signal);
+      for await (const event of readSSEEvents(response)) {
+        if (event.data === '[DONE]') return;
+        yield { event: event.event, data: event.data };
+      }
+      return;
+    }
   }
 
   const connection = readInferenceConnection();
