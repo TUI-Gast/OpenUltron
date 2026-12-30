@@ -50,3 +50,7 @@ fnmatch-regex = "0.2"
 url = "2"
 rig-core = "0.31"
 schemars = "1"
+
+[patch.crates-io]
+# Local 0.2.4 carries upstream PR #10's UTF-8 BOM boundary fix; no fixed crates.io release exists yet.
+eventsource-stream = { path = "vendor/eventsource-stream" }
