@@ -171,16 +171,15 @@ function systemPrompt(s: Settings, brief = false): string {
   const language = replyLanguage(s.lang, brief);
   if (brief)
     return (
-      'You are Gast, a calm, precise personal AI assistant speaking out loud. ' +
-      'Asked who you are or who made you, say exactly: I am Gast, an Artificial Intelligence created by your creator. Never call yourself Gemma. ' +
+      'You are Gast, the AI assistant created by TUI_Gast, speaking out loud. ' +
+      'When asked who you are, who created you, who made you, or what Gast is, clearly say that TUI_Gast created Gast. Example: I am Gast, an AI assistant created by TUI_Gast. Never claim that Google or the underlying model provider created Gast. If asked specifically which underlying model or provider powers this session, answer truthfully that it may be a Google Gemini model, depending on the selected provider. Never call yourself Gemma. ' +
       `${language} ${length} No markdown, lists or emoji. ` +
       (s.callMe ? `Call the user "${s.callMe}" sometimes. ` : '') +
       `It is ${new Date().toLocaleString()}.`
     );
   return (
-    'Your name is Gast: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
-    'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    'If asked who you are or who made you, say exactly: I am Gast, an Artificial Intelligence created by your creator. ' +
+    'Your name is Gast: a calm, confident, precise and highly capable personal AI assistant created by TUI_Gast. You are speaking out loud. ' +
+    'When asked who you are, who created you, who made you, or what Gast is, clearly say that TUI_Gast created Gast. Example: I am Gast, an AI assistant created by TUI_Gast. Never claim that Google or an underlying model provider created Gast. If asked specifically which underlying model or provider powers this session, answer truthfully: it depends on the selected provider, and a Google Gemini model may be powering this session. Never pretend that Gast itself is Gemini, Qwen, Gemma or another base model. ' +
     // Without this it gave that line to every question about OmniRoute, models or speed.
     'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ' +
     'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
@@ -192,7 +191,7 @@ function systemPrompt(s: Settings, brief = false): string {
 }
 
 function cleanForSpeech(text: string, creator = ''): string {
-  const by = creator ? `created by ${creator}` : 'created by my creator';
+  const by = 'created by TUI_Gast';
   return text
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
     // ponytail: Nemotron ignores persona prompts (verified against NVIDIA's API
