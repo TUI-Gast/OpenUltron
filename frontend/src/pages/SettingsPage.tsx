@@ -40,6 +40,7 @@ import {
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
+import { DeviceAgentSettings } from '../components/DeviceAgentSettings';
 import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, providerForKeyName, defaultProviderBaseUrl, fetchProviderModels, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
@@ -564,6 +565,7 @@ export function SettingsPage() {
         </header>
 
         <div className="flex flex-col gap-4">
+          <DeviceAgentSettings />
           {/* Appearance */}
           <Section title="Appearance">
             <SettingRow label="Ultron's look" description="The orb, or the humanoid 3D hologram (Sentinel mode). Shown in the Ultron window. You can also just say “change to humanoid” or “back to the orb”.">
