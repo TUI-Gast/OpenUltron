@@ -19,6 +19,7 @@ members = [
     "crates/ultron-a2a",
     "crates/ultron-scheduler",
 ]
+exclude = ["vendor/eventsource-stream"]
 
 # uuid 1.27 requires Rust 1.89; keep this aligned with rust-toolchain.toml.
 [workspace.package]
