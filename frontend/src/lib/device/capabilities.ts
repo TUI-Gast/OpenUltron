@@ -69,7 +69,11 @@ function detectPlatform(nav: NavigatorWithHints): {
   const value = hinted || ua;
 
   if (/android/.test(value)) return { platform: 'android', source: hinted ? 'user-agent-hints' : 'user-agent' };
-  if (/iphone|ipad|ipod|ios/.test(value)) return { platform: 'ios', source: hinted ? 'user-agent-hints' : 'user-agent' };
+  // iPadOS may present a desktop-style Macintosh user agent in Safari.
+  if (/iphone|ipad|ipod|ios/.test(value)
+    || (!hinted && /macintosh|mac os/.test(ua) && (nav.maxTouchPoints ?? 0) > 1)) {
+    return { platform: 'ios', source: hinted ? 'user-agent-hints' : 'user-agent' };
+  }
   if (/cros/.test(ua) || /chrome.?os/.test(value)) return { platform: 'chromeos', source: 'user-agent' };
   if (/windows/.test(value)) return { platform: 'windows', source: hinted ? 'user-agent-hints' : 'user-agent' };
   if (/macintosh|mac os|macos/.test(value)) return { platform: 'macos', source: hinted ? 'user-agent-hints' : 'user-agent' };
@@ -118,8 +122,10 @@ export async function detectDeviceCapabilities(): Promise<DeviceCapabilities> {
   try {
     if (nav.storage?.estimate) {
       const estimate = await nav.storage.estimate();
-      usageBytes = typeof estimate.usage === 'number' ? estimate.usage : null;
-      quotaBytes = typeof estimate.quota === 'number' ? estimate.quota : null;
+      usageBytes = typeof estimate.usage === 'number' && Number.isFinite(estimate.usage) && estimate.usage >= 0
+        ? estimate.usage : null;
+      quotaBytes = typeof estimate.quota === 'number' && Number.isFinite(estimate.quota) && estimate.quota >= 0
+        ? estimate.quota : null;
       estimateAvailable = true;
     }
   } catch {
@@ -139,8 +145,9 @@ export async function detectDeviceCapabilities(): Promise<DeviceCapabilities> {
     browserName: detectBrowser(nav),
     isPwa: standalone || legacyStandalone,
     isSecureContext: secure,
-    hardwareConcurrency: Number.isFinite(nav.hardwareConcurrency) ? nav.hardwareConcurrency : null,
-    deviceMemoryGiB: typeof nav.deviceMemory === 'number' && Number.isFinite(nav.deviceMemory)
+    hardwareConcurrency: Number.isInteger(nav.hardwareConcurrency) && nav.hardwareConcurrency > 0
+      ? nav.hardwareConcurrency : null,
+    deviceMemoryGiB: typeof nav.deviceMemory === 'number' && Number.isFinite(nav.deviceMemory) && nav.deviceMemory > 0
       ? nav.deviceMemory : null,
     browserStorage: {
       usageBytes,
