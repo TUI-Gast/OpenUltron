@@ -332,7 +332,7 @@ def test_browser_chat_and_learning_consent_revocation_share_the_local_worker(tmp
 
         status, body = post("/v1/chat/completions", {
             "model": "gast-brain",
-            "messages": [{"role": "user", "content": "hello"}],
+            "messages": [{"role": "user", "content": "hello " + ("context " * 5000)}],
             "stream": True,
         })
         assert status == 200
