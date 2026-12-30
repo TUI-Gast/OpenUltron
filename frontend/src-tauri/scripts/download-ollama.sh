@@ -124,7 +124,19 @@ case "$ARCHIVE_TYPE" in
         fi
         ;;
     zip)
-        unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        # Git for Windows runners do not always include unzip. Prefer the
+        # Windows-native archive extractor when running under Git Bash.
+        if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OS:-}" == Windows_NT ]]; then
+            if ! command -v powershell.exe >/dev/null 2>&1 || ! command -v cygpath >/dev/null 2>&1; then
+                echo "PowerShell and cygpath are required to extract ZIP archives on Windows."
+                exit 1
+            fi
+            ARCHIVE_WIN="$(cygpath -w "$ARCHIVE_FILE")"
+            DEST_WIN="$(cygpath -w "$OLLAMA_TMP_DIR")"
+            powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '$ARCHIVE_WIN' -DestinationPath '$DEST_WIN' -Force"
+        else
+            unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        fi
         ;;
 esac
 

@@ -39,6 +39,7 @@ import {
   type MemoryStats,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -698,6 +699,8 @@ export function SettingsPage() {
               </div>
             </SettingRow>
           </Section>
+
+          {isTauri() && <SupabaseAccountPanel />}
 
           {/* API Keys */}
           <Section title="API Keys">
