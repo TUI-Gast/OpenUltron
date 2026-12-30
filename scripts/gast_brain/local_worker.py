@@ -104,13 +104,44 @@ class GastBrainWorker:
         with self.lock:
             self.write_queue([])
 
+    def purge_revoked_training_data(self) -> None:
+        """Remove queued/consumed examples and transient datasets after consent revocation.
+
+        Immutable adapter versions and their reports are deliberately retained: deleting
+        a previously promoted model version would be destructive and requires a separate
+        explicit user decision. Training/holdout JSONL copies are always transient.
+        """
+        process = self.process
+        if process and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        with self.lock:
+            self.write_queue([])
+            for path in (self.consumed_path,):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+            for path in self.versions_dir.glob("*/train.jsonl"):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+            for path in self.versions_dir.glob("*/holdout.jsonl"):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+
     def set_consent(self, enabled: bool) -> None:
         with self.lock:
             self.consent_enabled = enabled
-            if not enabled:
-                self.write_queue([])
-                if self.process and self.process.poll() is None:
-                    self.process.terminate()
+        if not enabled:
+            self.purge_revoked_training_data()
 
     def add_interaction(self, raw: Any) -> bool:
         row = validate_interaction(raw)
@@ -168,24 +199,48 @@ class GastBrainWorker:
             ]}, ensure_ascii=False) + "\n" for row in group), encoding="utf-8")
         return paths
 
+    def finalize_batch(self, rows: list[dict[str, str]], version: str, passed: bool) -> bool:
+        """Persist candidate/consumed state atomically only while consent remains active."""
+        with self.lock:
+            if not self.consent_enabled:
+                return False
+            if passed:
+                self.state["candidate_version"] = version
+                self.state["updated_at"] = now_utc()
+                atomic_json(self.state_path, self.state)
+            ids = {row["id"] for row in rows}
+            self.write_queue([row for row in self.queue() if row["id"] not in ids])
+            with self.consumed_path.open("a", encoding="utf-8") as stream:
+                stream.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+            return True
+
     def command(self, args: list[str], log_path: Path) -> tuple[int, str]:
         with log_path.open("w", encoding="utf-8") as log:
-            self.process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
-                                            text=True, cwd=Path(__file__).resolve().parents[2])
-            while self.process.poll() is None:
+            # Serialize the consent check, process creation, and registration with
+            # set_consent(False). Revocation must either prevent Popen or observe the
+            # registered process and terminate it before the purge returns.
+            with self.lock:
+                if not self.consent_enabled:
+                    raise PermissionError("Learning consent was revoked before process launch.")
+                process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
+                                           text=True, cwd=Path(__file__).resolve().parents[2])
+                self.process = process
+            while process.poll() is None:
                 if self.stop_event.wait(1):
-                    self.process.terminate()
+                    process.terminate()
                     break
                 with self.lock:
                     if not self.consent_enabled:
-                        self.process.terminate()
+                        process.terminate()
                         break
             try:
-                code = self.process.wait(timeout=10)
+                code = process.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                self.process.kill()
-                code = self.process.wait()
-        self.process = None
+                process.kill()
+                code = process.wait()
+        with self.lock:
+            if self.process is process:
+                self.process = None
         return code, log_path.read_text(encoding="utf-8", errors="replace")[-12000:]
 
     def train_once(self) -> dict[str, Any]:
@@ -234,16 +289,13 @@ class GastBrainWorker:
                 "promotion": "awaiting-morning-inspection" if passed else "rejected",
                 "warning": "Text similarity against captured holdout answers does not establish factual correctness."
             })
-            if passed:
-                with self.lock:
-                    self.state["candidate_version"] = version
-                    self.state["updated_at"] = now_utc()
-                    atomic_json(self.state_path, self.state)
-            with self.lock:
-                ids = {row["id"] for row in rows}
-                self.write_queue([row for row in self.queue() if row["id"] not in ids])
-                with self.consumed_path.open("a", encoding="utf-8") as stream:
-                    stream.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+            finalized = self.finalize_batch(rows, version, passed)
+            if not finalized:
+                report.update({
+                    "status": "consent-revoked",
+                    "promotion": "not-promoted",
+                    "warning": "Consent was revoked before batch finalization; no candidate or consumed-example state was saved."
+                })
             self.last_run_epoch = time.time()
             self.last_error = ""
         except Exception as exc:
