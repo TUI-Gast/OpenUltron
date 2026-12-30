@@ -77,9 +77,22 @@ jobs:
       - name: Install the reviewed audit tool
         shell: bash
         run: |
+          set -euo pipefail
           if ! cargo deny --version 2>/dev/null | grep -qx 'cargo-deny 0.21.0'; then
-            cargo install cargo-deny --version 0.21.0 --locked --force
+            mkdir -p "$HOME/.cargo/bin" "$RUNNER_TEMP/cargo-deny"
+            archive="$RUNNER_TEMP/cargo-deny/cargo-deny.tar.gz"
+            checksum="$RUNNER_TEMP/cargo-deny/cargo-deny.tar.gz.sha256"
+            base="https://github.com/EmbarkStudios/cargo-deny/releases/download/0.21.0/cargo-deny-0.21.0-x86_64-unknown-linux-musl.tar.gz"
+            curl --fail --location --retry 3 "$base" --output "$archive"
+            curl --fail --location --retry 3 "$base.sha256" --output "$checksum"
+            expected="$(awk '{print $1}' "$checksum")"
+            printf '%s  %s\n' "$expected" "$archive" | sha256sum --check
+            tar -xzf "$archive" -C "$RUNNER_TEMP/cargo-deny"
+            binary="$(find "$RUNNER_TEMP/cargo-deny" -type f -name cargo-deny -print -quit)"
+            test -n "$binary"
+            install -m 0755 "$binary" "$HOME/.cargo/bin/cargo-deny"
           fi
+          cargo deny --version
       - name: Validate exact exception versions and expiration
         env:
           LOCKFILE: ${{ matrix.lockfile }}

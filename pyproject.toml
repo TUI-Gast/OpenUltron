@@ -32,6 +32,8 @@ dependencies = [
     "click>=8",
     "croniter>=2.0",
     "datasets>=5.0.1",
+    # PyArrow 26.0.1 includes the Brotli 1.2.1 fix for GHSA-9v8h-qqgm-4m35.
+    "pyarrow>=26.0.1",
     "ddgs>=9.11.4",
     "httpx>=0.27",
     "filelock>=4.2.1",
