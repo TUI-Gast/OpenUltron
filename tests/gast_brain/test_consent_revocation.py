@@ -102,3 +102,37 @@ def test_revocation_waits_for_process_start_and_terminates_registered_worker(
     assert not command_thread.is_alive()
     assert worker.consent_enabled is False
     assert worker.process is None
+
+
+def test_revocation_kills_worker_when_graceful_termination_times_out(tmp_path: Path) -> None:
+    import subprocess
+
+    model = tmp_path / "model"
+    model.mkdir()
+    worker = GastBrainWorker(model, tmp_path / "data")
+
+    class StubbornProcess:
+        terminated = False
+        killed = False
+
+        def poll(self):
+            return None if not self.killed else -9
+
+        def terminate(self):
+            self.terminated = True
+
+        def wait(self, timeout=None):
+            if not self.killed:
+                raise subprocess.TimeoutExpired(cmd="fake-trainer", timeout=timeout)
+            return -9
+
+        def kill(self):
+            self.killed = True
+
+    process = StubbornProcess()
+    worker.process = process
+
+    worker.purge_revoked_training_data()
+
+    assert process.terminated is True
+    assert process.killed is True
