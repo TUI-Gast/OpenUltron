@@ -211,8 +211,9 @@ class GastBrainWorker:
             ids = {row["id"] for row in rows}
             self.write_queue([row for row in self.queue() if row["id"] not in ids])
             with self.consumed_path.open("a", encoding="utf-8") as stream:
-                stream.write("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows))
+                stream.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
             return True
+
     def command(self, args: list[str], log_path: Path) -> tuple[int, str]:
         with log_path.open("w", encoding="utf-8") as log:
             # Serialize the consent check, process creation, and registration with
