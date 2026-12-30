@@ -71,7 +71,7 @@ function detectPlatform(nav: NavigatorWithHints): {
   if (/android/.test(value)) return { platform: 'android', source: hinted ? 'user-agent-hints' : 'user-agent' };
   // iPadOS may present a desktop-style Macintosh user agent in Safari.
   if (/iphone|ipad|ipod|ios/.test(value)
-    || (!hinted && /macintosh|mac os/.test(ua) && (nav.maxTouchPoints ?? 0) > 1)) {
+    || (/macintosh|mac os/.test(ua) && (nav.maxTouchPoints ?? 0) > 1)) {
     return { platform: 'ios', source: hinted ? 'user-agent-hints' : 'user-agent' };
   }
   if (/cros/.test(ua) || /chrome.?os/.test(value)) return { platform: 'chromeos', source: 'user-agent' };
