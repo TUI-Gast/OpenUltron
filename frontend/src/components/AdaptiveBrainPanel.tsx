@@ -14,7 +14,7 @@ import {
   type AdaptiveLearningPreferences,
   type TrainingCandidate,
 } from '../lib/adaptive-brain';
-import { clearLocalWorkerQueue, fetchLocalWorkerReport, fetchLocalWorkerStatus, localWorkerConfigured, promoteLocalBrain, readLocalWorkerConnection, rollbackLocalBrain, saveLocalWorkerConnection, sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from '../lib/local-brain-worker';
+import { clearLocalWorkerQueue, fetchLocalWorkerReport, fetchLocalWorkerStatus, promoteLocalBrain, readLocalWorkerConnection, rollbackLocalBrain, saveLocalWorkerConnection, sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from '../lib/local-brain-worker';
 
 function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
   return (
