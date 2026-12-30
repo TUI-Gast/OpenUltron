@@ -48,6 +48,16 @@ describe('Gast Device Agent permissions', () => {
     expect(decideDeviceAction('files.write').reason).toBe('capability-not-granted');
   });
 
+  it('rejects unknown action risk levels instead of bypassing confirmation', () => {
+    installStorage();
+    enableDeviceAgent(['files.read']);
+    expect(decideDeviceAction('files.read', 'unknown' as any)).toEqual({
+      allowed: false,
+      requiresConfirmation: false,
+      reason: 'invalid-risk',
+    });
+  });
+
   it('requires confirmation for write, external and system actions', () => {
     installStorage();
     enableDeviceAgent(['files.write', 'browser.control', 'system.settings']);
