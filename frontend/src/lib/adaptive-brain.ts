@@ -278,7 +278,7 @@ function writeTrainingCandidates(candidates: TrainingCandidate[]): void {
   const storage = browserStorage();
   if (!storage) throw new Error('Local browser storage is unavailable.');
   storage.setItem(TRAINING_CANDIDATES_KEY, JSON.stringify(candidates.slice(-100)));
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('gast-learning-queue-updated'));
+  notifyTrainingQueueUpdated();
 }
 
 export function storeTrainingCandidate(candidate: TrainingCandidate): boolean {
@@ -321,8 +321,15 @@ export function deleteTrainingCandidate(id: string): void {
   writeTrainingCandidates(readTrainingCandidates().filter((candidate) => candidate.id !== id));
 }
 
+function notifyTrainingQueueUpdated(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('gast-learning-queue-updated'));
+  }
+}
+
 export function clearTrainingCandidates(): void {
   browserStorage()?.removeItem(TRAINING_CANDIDATES_KEY);
+  notifyTrainingQueueUpdated();
 }
 
 export function exportApprovedTrainingExamples(): string {
