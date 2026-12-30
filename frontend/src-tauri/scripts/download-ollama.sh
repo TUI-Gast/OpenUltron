@@ -124,7 +124,20 @@ case "$ARCHIVE_TYPE" in
         fi
         ;;
     zip)
-        unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        if command -v unzip &>/dev/null; then
+            unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        elif command -v powershell.exe &>/dev/null && command -v cygpath &>/dev/null; then
+            # GitHub's Windows ARM64 runner uses Git Bash but does not ship unzip.
+            ARCHIVE_WIN="$(cygpath -w "$ARCHIVE_FILE")"
+            DEST_WIN="$(cygpath -w "$OLLAMA_TMP_DIR")"
+            powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '$ARCHIVE_WIN' -DestinationPath '$DEST_WIN' -Force"
+        elif command -v tar &>/dev/null; then
+            # bsdtar on Windows can also extract ZIP archives.
+            tar -xf "$ARCHIVE_FILE" -C "$OLLAMA_TMP_DIR"
+        else
+            echo "No supported ZIP extractor found (need unzip, PowerShell, or tar)."
+            exit 1
+        fi
         ;;
 esac
 
