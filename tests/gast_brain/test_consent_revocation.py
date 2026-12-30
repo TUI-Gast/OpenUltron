@@ -136,3 +136,87 @@ def test_revocation_kills_worker_when_graceful_termination_times_out(tmp_path: P
 
     assert process.terminated is True
     assert process.killed is True
+
+
+
+def test_revocation_during_dataset_preparation_purges_transient_files(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import threading
+
+    model = tmp_path / "model"
+    model.mkdir()
+    worker = GastBrainWorker(model, tmp_path / "data", min_examples=12)
+    worker.set_consent(True)
+    for index in range(12):
+        worker.add_interaction({
+            "id": f"turn-{index}",
+            "prompt": f"Explain science concept number {index}.",
+            "answer": f"This is a clear educational explanation number {index}.",
+            "sourceModelId": "local-test-model",
+            "createdAt": "2026-12-30T08:00:00Z",
+        })
+
+    prepared = threading.Event()
+    release_preparation = threading.Event()
+    revoke_finished = threading.Event()
+    terminated = threading.Event()
+    run_dirs: list[Path] = []
+
+    def paused_split(rows, run_dir):
+        run_dirs.append(run_dir)
+        train = run_dir / "train.jsonl"
+        holdout = run_dir / "holdout.jsonl"
+        train.write_text("temporary training examples\n", encoding="utf-8")
+        holdout.write_text("temporary holdout examples\n", encoding="utf-8")
+        prepared.set()
+        if not release_preparation.wait(timeout=3):
+            raise TimeoutError("test did not release dataset preparation")
+        return train, holdout
+
+    class FakeProcess:
+        returncode = None
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.returncode = -15
+            terminated.set()
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+            terminated.set()
+
+    monkeypatch.setattr(worker, "split_batch", paused_split)
+    monkeypatch.setattr(
+        "scripts.gast_brain.local_worker.subprocess.Popen",
+        lambda *args, **kwargs: FakeProcess(),
+    )
+
+    training_thread = threading.Thread(target=worker.train_once)
+    training_thread.start()
+    assert prepared.wait(timeout=2)
+
+    revocation_thread = threading.Thread(
+        target=lambda: (worker.set_consent(False), revoke_finished.set())
+    )
+    revocation_thread.start()
+    # Revocation must wait until the protected dataset preparation finishes.
+    assert not revoke_finished.wait(timeout=0.05)
+    release_preparation.set()
+
+    assert revoke_finished.wait(timeout=3)
+    training_thread.join(timeout=3)
+    revocation_thread.join(timeout=1)
+    assert not training_thread.is_alive()
+    assert not revocation_thread.is_alive()
+    assert worker.consent_enabled is False
+    assert worker.queue() == []
+    assert worker.process is None
+    assert run_dirs
+    assert not (run_dirs[0] / "train.jsonl").exists()
+    assert not (run_dirs[0] / "holdout.jsonl").exists()
