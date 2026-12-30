@@ -274,3 +274,71 @@ def test_local_chat_endpoint_streams_from_authenticated_adapter_runtime(tmp_path
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+
+def test_browser_chat_and_learning_consent_revocation_share_the_local_worker(tmp_path: Path) -> None:
+    class FakeUpstream:
+        status = 200
+        def __init__(self) -> None:
+            self.chunks = [b'data: {"choices":[{"delta":{"content":"Local reply"}}]}\n\n', b"data: [DONE]\n\n"]
+        def getheader(self, name: str, default: str = "") -> str:
+            return "text/event-stream"
+        def read1(self, size: int) -> bytes:
+            return self.chunks.pop(0) if self.chunks else b""
+    class FakeConnection:
+        def close(self) -> None:
+            pass
+    class FakeRuntime:
+        def ready(self) -> bool:
+            return True
+        def request(self, payload: dict[str, object]):
+            return FakeConnection(), FakeUpstream()
+
+    model = tmp_path / "model"
+    model.mkdir()
+    worker = GastBrainWorker(model, tmp_path / "data")
+    worker.adapter_runtime = FakeRuntime()  # type: ignore[assignment]
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        make_handler(worker, "t" * 48, {"https://gast.example"}),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def post(path: str, payload: dict[str, object]) -> tuple[int, str]:
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        connection.request("POST", path, body=json.dumps(payload), headers={
+            "Host": "127.0.0.1:8765",
+            "Origin": "https://gast.example",
+            "Authorization": "Bearer " + "t" * 48,
+            "Content-Type": "application/json",
+        })
+        response = connection.getresponse()
+        result = response.read().decode("utf-8")
+        status = response.status
+        connection.close()
+        return status, result
+
+    try:
+        assert post("/v1/consent", {"enabled": True})[0] == 200
+        assert post("/v1/interactions", example(1))[0] == 202
+        assert worker.status()["pending_examples"] == 1
+
+        assert post("/v1/consent", {"enabled": False})[0] == 200
+        assert worker.status()["pending_examples"] == 0
+        assert worker.status()["consent_enabled"] is False
+        assert post("/v1/interactions", example(2))[0] == 403
+
+        status, body = post("/v1/chat/completions", {
+            "model": "gast-brain",
+            "messages": [{"role": "user", "content": "hello"}],
+            "stream": True,
+        })
+        assert status == 200
+        assert "Local reply" in body
+        assert "[DONE]" in body
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
