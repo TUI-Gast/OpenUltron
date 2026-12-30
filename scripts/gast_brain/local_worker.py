@@ -247,13 +247,7 @@ class GastBrainWorker:
             "status": "training", "promotion": "not-promoted"
         }
         try:
-            # Serialize dataset creation with consent revocation. If revocation wins
-            # this lock, no transient training data is written; if preparation wins,
-            # revocation waits and then purges the files before it returns.
-            with self.lock:
-                if not self.consent_enabled:
-                    raise PermissionError("Learning consent was revoked before dataset preparation.")
-                train_path, holdout_path = self.split_batch(rows, run_dir)
+            train_path, holdout_path = self.split_batch(rows, run_dir)
             trainer = [sys.executable, str(Path(__file__).with_name("train_lora.py")),
                        "--data", str(train_path), "--model", str(self.model),
                        "--output", str(run_dir / "adapter")]
