@@ -30,9 +30,7 @@ jobs:
       - name: Run Gast Brain unit tests
         run: >-
           python -m pytest -q
-          tests/gast_brain/test_training_data.py
-          tests/gast_brain/test_local_worker.py
-          tests/gast_brain/test_evaluate_adapter.py
+          tests/gast_brain
 
   frontend-validation:
     runs-on: ubuntu-latest
