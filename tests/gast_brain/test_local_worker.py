@@ -174,3 +174,103 @@ def test_local_http_bridge_requires_token_and_allowlisted_origin(tmp_path: Path)
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+
+def test_promote_and_rollback_switch_the_adapter_used_for_inference(worker: GastBrainWorker, tmp_path: Path) -> None:
+    class FakeRuntime:
+        def __init__(self) -> None:
+            self.adapter_path: Path | None = None
+            self.started: list[Path] = []
+        def ready(self) -> bool:
+            return self.adapter_path is not None
+        def start(self, path: Path) -> None:
+            self.adapter_path = path
+            self.started.append(path)
+        def stop(self) -> None:
+            self.adapter_path = None
+
+    runtime = FakeRuntime()
+    worker.adapter_runtime = runtime  # type: ignore[assignment]
+    version = "20261230T100000Z-inference"
+    adapter = worker.versions_dir / version / "adapter" / "adapter"
+    adapter.mkdir(parents=True)
+    (adapter / "adapter_config.json").write_text("{}", encoding="utf-8")
+    (adapter / "adapter_model.safetensors").write_bytes(b"test")
+    (worker.versions_dir / version / "run-report.json").write_text(json.dumps({
+        "status": "evaluated", "evaluation": {"passed": True},
+    }), encoding="utf-8")
+
+    promoted = worker.promote(version)
+    assert promoted["active_version"] == version
+    assert runtime.adapter_path == adapter
+    assert worker.status()["inference_ready"] is True
+    assert worker.status()["inference_model"] == "gast-brain"
+
+    rolled_back = worker.rollback()
+    assert rolled_back["active_version"] is None
+    assert runtime.adapter_path is None
+    assert worker.status()["inference_ready"] is False
+
+
+def test_local_chat_endpoint_streams_from_authenticated_adapter_runtime(tmp_path: Path) -> None:
+    class FakeUpstream:
+        status = 200
+        def __init__(self) -> None:
+            self.chunks = [
+                b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n',
+                b"data: [DONE]\n\n",
+            ]
+        def getheader(self, name: str, default: str = "") -> str:
+            return "text/event-stream"
+        def read1(self, size: int) -> bytes:
+            return self.chunks.pop(0) if self.chunks else b""
+    class FakeConnection:
+        closed = False
+        def close(self) -> None:
+            self.closed = True
+    class FakeRuntime:
+        def __init__(self) -> None:
+            self.payload: dict[str, object] | None = None
+        def ready(self) -> bool:
+            return True
+        def request(self, payload: dict[str, object]):
+            self.payload = payload
+            return FakeConnection(), FakeUpstream()
+
+    model = tmp_path / "model"
+    model.mkdir()
+    worker = GastBrainWorker(model, tmp_path / "data")
+    runtime = FakeRuntime()
+    worker.adapter_runtime = runtime  # type: ignore[assignment]
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        make_handler(worker, "t" * 48, {"https://gast.example"}),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        connection.request("POST", "/v1/chat/completions", body=json.dumps({
+            "model": "caller-model",
+            "messages": [{"role": "user", "content": "hello"}],
+            "stream": True,
+        }), headers={
+            "Host": "127.0.0.1:8765",
+            "Origin": "https://gast.example",
+            "Authorization": "Bearer " + "t" * 48,
+            "Content-Type": "application/json",
+        })
+        response = connection.getresponse()
+        body = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.getheader("Content-Type") == "text/event-stream"
+        assert "Hello" in body
+        assert "[DONE]" in body
+        assert runtime.payload is not None
+        assert runtime.payload["model"] == "caller-model"
+        connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
