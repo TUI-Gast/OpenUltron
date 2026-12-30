@@ -1,0 +1,37 @@
+name: Gast Brain V0.3 independent validation
+
+on:
+  push:
+    branches:
+      - "ci/gast-brain-v03-independent-validation"
+  pull_request:
+    paths:
+      - "frontend/src/lib/adaptive-brain.ts"
+      - "frontend/src/lib/adaptive-brain.test.ts"
+      - "frontend/src/components/Chat/MessageBubble.tsx"
+      - ".github/workflows/gast-brain-v03-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  browser-learning-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned npm
+        run: npm install --global npm@11.19.0
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Run automatic-learning tests
+        working-directory: frontend
+        run: npx vitest run src/lib/adaptive-brain.test.ts
