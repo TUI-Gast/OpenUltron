@@ -95,14 +95,15 @@ export function saveDevicePermissionState(
     updatedAt: Date.now(),
   });
   const storage = storageOrNull();
-  if (storage) {
-    try {
-      storage.setItem(DEVICE_PERMISSION_KEY, JSON.stringify(next));
-    } catch {
-      // Private browsing/quota restrictions must not break Gast itself.
-    }
+  if (!storage) return { ...DEFAULT_STATE };
+  try {
+    storage.setItem(DEVICE_PERMISSION_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    // Never report a grant that cannot be persisted and re-checked by the
+    // action gate. Fail closed so a storage error cannot create phantom consent.
+    return { ...DEFAULT_STATE };
   }
-  return next;
 }
 
 export function setDeviceCapability(
