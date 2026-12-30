@@ -50,6 +50,7 @@ const VALID_CAPABILITIES = new Set<DeviceCapability>([
 ]);
 
 const CONFIRMATION_RISKS = new Set<DeviceActionRisk>(['write', 'external', 'system']);
+let failClosedInMemory = false;
 
 function storageOrNull(): Storage | null {
   try {
@@ -70,11 +71,13 @@ function normalizeState(value: unknown): DevicePermissionState {
     schemaVersion: 1,
     enabled: raw.enabled === true,
     capabilities: raw.enabled === true ? [...new Set(capabilities)] : [],
-    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
+    updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt >= 0
+      ? raw.updatedAt : 0,
   };
 }
 
 export function getDevicePermissionState(): DevicePermissionState {
+  if (failClosedInMemory) return { ...DEFAULT_STATE };
   const storage = storageOrNull();
   if (!storage) return { ...DEFAULT_STATE };
   try {
@@ -95,13 +98,23 @@ export function saveDevicePermissionState(
     updatedAt: Date.now(),
   });
   const storage = storageOrNull();
-  if (!storage) return { ...DEFAULT_STATE };
+  if (!storage) {
+    failClosedInMemory = true;
+    return { ...DEFAULT_STATE };
+  }
   try {
     storage.setItem(DEVICE_PERMISSION_KEY, JSON.stringify(next));
+    failClosedInMemory = false;
     return next;
   } catch {
     // Never report a grant that cannot be persisted and re-checked by the
-    // action gate. Fail closed so a storage error cannot create phantom consent.
+    // action gate. Also clear any older grant if the browser permits removal.
+    failClosedInMemory = true;
+    try {
+      storage.removeItem(DEVICE_PERMISSION_KEY);
+    } catch {
+      // The in-memory gate remains closed for this page session.
+    }
     return { ...DEFAULT_STATE };
   }
 }
