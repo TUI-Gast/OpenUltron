@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="assets/ultron-banner.png" alt="Gast: the glowing red neural orb next to the word ULTRON" width="820">
+<img src="assets/ultron-banner.png" alt="Open Ultron: the glowing red neural orb next to the word ULTRON" width="820">
 
 # Talk to your PC or your phone. It answers. Then it does the work.
 
 ### One free, open-source assistant for Windows and Android. Ask it anything out loud, or switch on **Pilot** and it uses the mouse or the touchscreen for you.
 
-> 🎉 **New: Gast is on your phone.** Gast for Android 1.0.7 is out as a test version. **[Download the APK and see what's new](https://github.com/codeWithNitish01/OpenUltron/releases/tag/android-v1.0.7-test)**
+> 🎉 **New: Ultron is on your phone.** Ultron for Android 1.0.7 is out as a test version. **[Download the APK and see what's new](https://github.com/codeWithNitish01/OpenUltron/releases/tag/android-v1.0.7-test)**
 
 ### 📖 Setup guides: [💻 PC guide](docs/getting-started/voice-assistant.md) · [📱 Android guide](docs/getting-started/android.md)
 
@@ -33,9 +33,9 @@
 
 | 💻 **PC (Windows 10/11)** | 📱 **Phone (Android)** |
 |---|---|
-| 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js 22.22+](https://nodejs.org) | 1. Download [`Gast-1.0.7-test-arm64.apk`](https://github.com/codeWithNitish01/OpenUltron/releases/tag/android-v1.0.7-test) on your phone |
+| 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js 22.22+](https://nodejs.org) | 1. Download [`Ultron-1.0.7-test-arm64.apk`](https://github.com/codeWithNitish01/OpenUltron/releases/tag/android-v1.0.7-test) on your phone |
 | 2. Clone the repo and [install it](#on-your-pc-windows) | 2. Open it and allow the install |
-| 3. Double-click **`Start Gast.cmd`** | 3. Pick how it thinks: your PC, a free AI key, or Google Gemma on the phone itself |
+| 3. Double-click **`Start Ultron.cmd`** | 3. Pick how it thinks: your PC, a free AI key, or Google Gemma on the phone itself |
 | 4. Say **"Gast, what's the weather?"** | 4. Tap the orb and ask **"What's the weather in Pune?"** |
 
 📖 **Step by step, with help for common problems: [PC guide](docs/getting-started/voice-assistant.md) · [Android guide](docs/getting-started/android.md)**
@@ -97,7 +97,7 @@ You can use either one alone. If you have both, [link them](#pc-and-phone-togeth
 - **The looks.** A floating orb on your desktop and a full-screen HUD. Prefer a face? Say *"humanoid mode"*.
 
 <div align="center">
-<img src="assets/ultron-looks.png" alt="The Gast HUD on the PC: the red neural orb on the left, the humanoid Sentinel hologram on the right" width="820">
+<img src="assets/ultron-looks.png" alt="The Ultron HUD on the PC: the red neural orb on the left, the humanoid Sentinel hologram on the right" width="820">
 </div>
 
 ### 📱 On the phone
@@ -142,7 +142,7 @@ The link runs over [Tailscale](https://tailscale.com), so only your own devices 
 | Stop it | Esc twice, or take the mouse | Esc twice, or move the mouse |
 | Ignores other voices | Not stated | **Yes** |
 
-<sub>Skydive details from [OpenAI's announcement](https://openai.com/index/meet-skydive/), checked December 17, 2026. We haven't raced them, so we don't claim Pilot is faster. Gast is not affiliated with OpenAI.</sub>
+<sub>Skydive details from [OpenAI's announcement](https://openai.com/index/meet-skydive/), checked December 17, 2026. We haven't raced them, so we don't claim Pilot is faster. Open Ultron is not affiliated with OpenAI.</sub>
 
 ---
 
@@ -159,7 +159,7 @@ uv sync --extra desktop --extra voice --extra ultron-desktop --extra browser
 cd frontend && npx -y npm@11.19.0 install && cd ..
 ```
 
-Grab a free key at **[build.nvidia.com](https://build.nvidia.com)** (starts with `nvapi-`) and set up the free model router in [steps 3 and 4](#3-free-nvidia-nemotron-api-key). Then double-click **`Start Gast.cmd`** and try:
+Grab a free key at **[build.nvidia.com](https://build.nvidia.com)** (starts with `nvapi-`) and set up the free model router in [steps 3 and 4](#3-free-nvidia-nemotron-api-key). Then double-click **`Start Ultron.cmd`** and try:
 
 > **"Gast, what's the weather?"** … then **"Gast, pilot mode. Open Calculator and add 12 and 30."**
 
@@ -167,7 +167,7 @@ Pilot looks at up to 8 screens per request. For a long job it stops and asks; sa
 
 ### On your phone (Android)
 
-1. On the phone, download `Gast-1.0.7-test-arm64.apk` from the [release page](https://github.com/codeWithNitish01/OpenUltron/releases/tag/android-v1.0.7-test), open it and allow the install. It's a test version, so Android will warn you that it isn't from the Play Store.
+1. On the phone, download `Ultron-1.0.7-test-arm64.apk` from the [release page](https://github.com/codeWithNitish01/OpenUltron/releases/tag/android-v1.0.7-test), open it and allow the install. It's a test version, so Android will warn you that it isn't from the Play Store.
 2. Choose how Gast should think: **Link my PC**, **AI key** (free from OpenRouter, NVIDIA or Google), or **On this phone** (Gemma, best with 6 GB of memory or more). You can add the others later.
 3. Tap the orb and talk, or type. The camera button is on the left.
 4. For Pilot, tap the crosshair and allow **Gast Pilot** in Android's Accessibility settings. It switches itself off after 5 quiet minutes and when the phone locks.
@@ -186,7 +186,7 @@ The timers, alarms, flashlight and volume work before you add any key. Everythin
 - "What's on my screen" uses a **local** vision model; those screenshots never leave your PC.
 - Vision mode sends one webcam frame per question to a free cloud vision model. It's never saved.
 - When you ask about your mail, calendar or the web, that text goes to the model you chose, like any request.
-- Pilot's driver is a free cloud model by default; you can point `ULTRON_PILOT_MODEL` at another one. Pilot sends the AI the **names** of the buttons on screen. Only to click an icon with no name does it send one picture of that one window to a free cloud vision model, never while a password field is showing, and Gast doesn't log the picture. That model provider's own policy applies.
+- Pilot's driver is a free cloud model by default; you can point `ULTRON_PILOT_MODEL` at another one. Pilot sends the AI the **names** of the buttons on screen. Only to click an icon with no name does it send one picture of that one window to a free cloud vision model, never while a password field is showing, and Ultron doesn't log the picture. That model provider's own policy applies.
 
 **On the phone**
 
@@ -266,7 +266,7 @@ NVIDIA hosts Nemotron models for free (rate-limited) on its developer API.
 3. Click **Get API Key** (sometimes shown as *Generate API Key*) and copy the key. It starts with `nvapi-`.
 4. Keep it somewhere safe. You will paste it into OmniRoute in the next step, and optionally into `cloud-keys.env`.
 
-**Optional second provider: OpenRouter.** Sign in at [openrouter.ai](https://openrouter.ai), open **Keys** → **Create Key** (starts with `sk-or-`). Models whose name ends in `:free` cost nothing. Having two providers means one being rate-limited does not stop Gast.
+**Optional second provider: OpenRouter.** Sign in at [openrouter.ai](https://openrouter.ai), open **Keys** → **Create Key** (starts with `sk-or-`). Models whose name ends in `:free` cost nothing. Having two providers means one being rate-limited does not stop Ultron.
 
 > Free tiers change. If a model disappears, pick another free one in OmniRoute; no code changes needed.
 
@@ -314,7 +314,7 @@ GEMINI_API_KEY=your-key
 | `nvidia` | `NVIDIA_API_KEY` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
 | `custom` | `ULTRON_API_KEY`, plus `ULTRON_API_BASE=https://…/v1` | set `ULTRON_BRAIN_MODEL` |
 
-`custom` covers any other OpenAI-compatible service (Groq, Mistral, Together, LM Studio and so on). `ULTRON_BRAIN_MODEL=<model>` picks another model from your provider. If the provider fails, Gast falls back to your local Ollama model. One provider at a time: for automatic failover between several, use OmniRoute.
+`custom` covers any other OpenAI-compatible service (Groq, Mistral, Together, LM Studio and so on). `ULTRON_BRAIN_MODEL=<model>` picks another model from your provider. If the provider fails, Ultron falls back to your local Ollama model. One provider at a time: for automatic failover between several, use OmniRoute.
 
 ## 5. Your keys file
 
@@ -366,7 +366,7 @@ default_model = "ultron-free"
 .venv\Scripts\pythonw.exe -m ultron.ultron_desktop --open
 ```
 
-or double-click **`Start Gast.cmd`**. This starts OmniRoute and the Gast server hidden, shows the tray icon and floating orb, and opens the HUD. Right-click the orb or tray icon for options (mute mic, private offline voice, quit).
+or double-click **`Start Ultron.cmd`**. This starts OmniRoute and the Ultron server hidden, shows the tray icon and floating orb, and opens the HUD. Right-click the orb or tray icon for options (mute mic, private offline voice, quit).
 
 **Linux (desktop app with the orb):**
 
@@ -375,7 +375,7 @@ uv sync --extra desktop --extra voice --extra ultron-desktop --extra browser --p
 .venv/bin/python -m ultron.ultron_desktop --open
 ```
 
-Use Python 3.11 on Linux: the wake word's `tflite-runtime` has no Linux wheels for newer Pythons. The tray icon needs AppIndicator support (on Arch: `libayatana-appindicator`, on Ubuntu: `gir1.2-ayatanaappindicator3-0.1`) plus `uv pip install PyGObject`. Without it the app still runs, but the tray icon does not show on Wayland bars such as Waybar. Tk must be installed too (`tk` / `python3-tk`). Install `espeak-ng` for the private offline voice. The HUD opens in Edge, Chromium, Chrome or Brave if one is installed. Gast's own browser uses the same ones, else Firefox. Pilot and floating the HUD are Windows-only for now, and the orb shows on a dark square because Tk on Linux has no see-through colour.
+Use Python 3.11 on Linux: the wake word's `tflite-runtime` has no Linux wheels for newer Pythons. The tray icon needs AppIndicator support (on Arch: `libayatana-appindicator`, on Ubuntu: `gir1.2-ayatanaappindicator3-0.1`) plus `uv pip install PyGObject`. Without it the app still runs, but the tray icon does not show on Wayland bars such as Waybar. Tk must be installed too (`tk` / `python3-tk`). Install `espeak-ng` for the private offline voice. The HUD opens in Edge, Chromium, Chrome or Brave if one is installed. Ultron's own browser uses the same ones, else Firefox. Pilot and floating the HUD are Windows-only for now, and the orb shows on a dark square because Tk on Linux has no see-through colour.
 
 **Any OS (server + HUD in the browser):**
 
@@ -391,8 +391,8 @@ Then open **http://localhost:5173/ultron**.
 
 ## More about the voice assistant
 
-- **Voice ID.** On first start Gast asks you to read three short sentences and learns your voice. The voiceprint is a small file in `~/.openjarvis`, made by a local model, and never leaves your PC. Say "learn my voice" to redo it, or "forget my voice" to turn it off (both are also in Settings → Your voice).
-- **The neural orb.** The HUD's core is a live WebGL2 dust cloud: it ripples as you talk, folds tighter the harder Gast thinks, spins two rings while a tool runs and pulses as it speaks. Open `/ultron?orbdemo` to tour every state; Settings → Core switches back to the classic sphere.
+- **Voice ID.** On first start Ultron asks you to read three short sentences and learns your voice. The voiceprint is a small file in `~/.openjarvis`, made by a local model, and never leaves your PC. Say "learn my voice" to redo it, or "forget my voice" to turn it off (both are also in Settings → Your voice).
+- **The neural orb.** The HUD's core is a live WebGL2 dust cloud: it ripples as you talk, folds tighter the harder Ultron thinks, spins two rings while a tool runs and pulses as it speaks. Open `/ultron?orbdemo` to tour every state; Settings → Core switches back to the classic sphere.
 - **Two looks.** Say *"Gast, humanoid mode"* (or *"back to the orb"*), or pick it in Settings → Look. Your choice is remembered.
 - **Safety.** Approval gates on side effects, an action log, CSRF + DNS-rebinding protection. Your name is swapped in on your PC after the reply comes back, never sent to the model.
 - **The whole OpenJarvis framework.** Agents, skills, presets, memory backends, evals and the learning loop are all still here via the `ultron` CLI:
@@ -410,14 +410,14 @@ Then open **http://localhost:5173/ultron**.
 
 | Symptom | Fix |
 |---|---|
-| Orb doesn't react to "Gast" | A HUD tab is listening (see the note above), or the wrong mic is picked. Check `~/.openjarvis/desktop.log` for `Listening on …` and `Wake check:` lines. |
+| Orb doesn't react to "Ultron" | A HUD tab is listening (see the note above), or the wrong mic is picked. Check `~/.openjarvis/desktop.log` for `Listening on …` and `Wake check:` lines. |
 | "Network error" opening the HUD | Vite listens on `localhost` (IPv6 on some PCs). Use `http://localhost:5173`, not `127.0.0.1`. |
 | Empty replies from Nemotron | Leave `OMNIROUTE_REASONING` unset (default `none`). Reasoning mode spends the whole reply on hidden thinking. |
 | Provider keys "expired" after restart | Set a fixed `STORAGE_ENCRYPTION_KEY` in `~/.omniroute/.env` and re-enter the keys once. |
 | `npm error Unsupported engine` | Your Node.js came with an older npm. Run `npx -y npm@11.19.0 install` in the `frontend` folder instead of `npm install`. |
 | Slow first local reply | Normal: the model loads into memory once (10–20 s), then stays warm. |
 | `ultron gui` won't start after an update | Close any open `ultron chat` window (it locks `ultron.exe`) and run `uv sync` again. |
-| Windows 11 Smart App Control blocks `ultron.exe` (`os error 4551`) | Gast starts its server and HUD through `python.exe -m ultron.cli` to avoid spawning the unsigned `ultron.exe` launcher. If Windows still blocks a CLI command, run `.venv\Scripts\python.exe -m ultron.cli doctor` instead of `ultron doctor`. |
+| Windows 11 Smart App Control blocks `ultron.exe` (`os error 4551`) | Ultron starts its server and HUD through `python.exe -m ultron.cli` to avoid spawning the unsigned `ultron.exe` launcher. If Windows still blocks a CLI command, run `.venv\Scripts\python.exe -m ultron.cli doctor` instead of `ultron doctor`. |
 | "Pilot mode needs desktop control" | Pilot runs on Windows only, and needs `ULTRON_DISABLE_DESKTOP_CONTROL` unset. |
 
 Logs: `~/.openjarvis/desktop.log` (orb) and `~/.openjarvis/server.log` (server).
@@ -447,7 +447,7 @@ Logs: `~/.openjarvis/desktop.log` (orb) and `~/.openjarvis/server.log` (server).
 
 **Does it need a GPU?** No. Speech-to-text runs on the CPU. A 4 GB GPU makes the local fallback model faster.
 
-**Why "Gast"?** A villain-red take on the personal assistant. The `openjarvis` import name is kept so upstream updates still merge cleanly.
+**Why "Ultron"?** A villain-red take on the personal assistant. The `openjarvis` import name is kept so upstream updates still merge cleanly.
 
 ---
 
@@ -494,7 +494,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Most wanted: **testing the Android app o
 
 ## Credits: OpenJarvis
 
-Gast would not exist without **[OpenJarvis](https://github.com/open-jarvis/OpenJarvis)**, created and owned by the **[open-jarvis](https://github.com/open-jarvis)** organization and developed at Stanford's **[Hazy Research](https://hazyresearch.stanford.edu/)** and **[Scaling Intelligence Lab](https://scalingintelligence.stanford.edu/)** ([Stanford SAIL](https://ai.stanford.edu/)), as part of the [Intelligence Per Watt](https://www.intelligence-per-watt.ai/) research initiative.
+Open Ultron would not exist without **[OpenJarvis](https://github.com/open-jarvis/OpenJarvis)**, created and owned by the **[open-jarvis](https://github.com/open-jarvis)** organization and developed at Stanford's **[Hazy Research](https://hazyresearch.stanford.edu/)** and **[Scaling Intelligence Lab](https://scalingintelligence.stanford.edu/)** ([Stanford SAIL](https://ai.stanford.edu/)), as part of the [Intelligence Per Watt](https://www.intelligence-per-watt.ai/) research initiative.
 
 **OpenJarvis authors:** Jon Saad-Falcon, Avanika Narayan, Robby Manihani, Tanvir Bhathal, Herumb Shandilya, Hakki Orhun Akengin, Gabriel Bo, Andrew Park, Matthew Hart, Caia Costello, Chuan Li, Christopher Ré and Azalia Mirhoseini.
 
@@ -502,7 +502,7 @@ Gast would not exist without **[OpenJarvis](https://github.com/open-jarvis/OpenJ
 
 **What Gast adds:** the voice assistant layer, the Android app and Pilot: desktop orb and tray app, offline "Gast" wake word, the holographic HUD, Pilot mode, the OmniRoute free-model engine with local fallback, the assistant brain and its tools (PC, browser, desktop control, reminders, calendar, Gmail, screen reading), the Gast voice, Telegram voice notes, secret redaction for assistant tool output, and telemetry removal.
 
-Gast is a derivative work used under the [Apache License 2.0](LICENSE); the original copyright notice is kept and attribution is in [NOTICE](NOTICE). Project site: [openjarvis.stanford.edu](https://openjarvis.stanford.edu/). If you use the framework in research, please cite the original paper:
+Open Ultron is a derivative work used under the [Apache License 2.0](LICENSE); the original copyright notice is kept and attribution is in [NOTICE](NOTICE). Project site: [openjarvis.stanford.edu](https://openjarvis.stanford.edu/). If you use the framework in research, please cite the original paper:
 
 ```bibtex
 @misc{saadfalcon2026openjarvispersonalaipersonal,
