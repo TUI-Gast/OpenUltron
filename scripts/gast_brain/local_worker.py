@@ -201,22 +201,31 @@ class GastBrainWorker:
 
     def command(self, args: list[str], log_path: Path) -> tuple[int, str]:
         with log_path.open("w", encoding="utf-8") as log:
-            self.process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
-                                            text=True, cwd=Path(__file__).resolve().parents[2])
-            while self.process.poll() is None:
+            # Serialize the consent check, process creation, and registration with
+            # set_consent(False). Revocation must either prevent Popen or observe the
+            # registered process and terminate it before the purge returns.
+            with self.lock:
+                if not self.consent_enabled:
+                    raise PermissionError("Learning consent was revoked before process launch.")
+                process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
+                                           text=True, cwd=Path(__file__).resolve().parents[2])
+                self.process = process
+            while process.poll() is None:
                 if self.stop_event.wait(1):
-                    self.process.terminate()
+                    process.terminate()
                     break
                 with self.lock:
                     if not self.consent_enabled:
-                        self.process.terminate()
+                        process.terminate()
                         break
             try:
-                code = self.process.wait(timeout=10)
+                code = process.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                self.process.kill()
-                code = self.process.wait()
-        self.process = None
+                process.kill()
+                code = process.wait()
+        with self.lock:
+            if self.process is process:
+                self.process = None
         return code, log_path.read_text(encoding="utf-8", errors="replace")[-12000:]
 
     def train_once(self) -> dict[str, Any]:
