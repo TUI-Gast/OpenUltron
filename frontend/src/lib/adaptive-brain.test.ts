@@ -120,15 +120,18 @@ describe('local adaptive-learning consent and review storage', () => {
   };
   const consent = { enabled: true, allowTraining: true };
   const values = new Map<string, string>();
+  const dispatchEvent = vi.fn();
 
   beforeEach(() => {
     values.clear();
+    dispatchEvent.mockClear();
     vi.stubGlobal('window', {
       localStorage: {
         getItem: (key: string) => values.get(key) ?? null,
         setItem: (key: string, value: string) => { values.set(key, value); },
         removeItem: (key: string) => { values.delete(key); },
       },
+      dispatchEvent,
     });
   });
 
@@ -159,16 +162,20 @@ describe('local adaptive-learning consent and review storage', () => {
     saveAdaptiveLearningPreferences({ enabled: true, allowTraining: true });
     const candidate = createTrainingCandidate(conversation, consent)!;
     expect(storeTrainingCandidate(candidate)).toBe(true);
+    dispatchEvent.mockClear();
     saveAdaptiveLearningPreferences({ enabled: true, allowTraining: false });
     expect(readTrainingCandidates()).toHaveLength(0);
+    expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'gast-learning-queue-updated' }));
   });
 
   it('clears all candidates when the user disables learning', () => {
     saveAdaptiveLearningPreferences({ enabled: true, allowTraining: true });
     const candidate = createTrainingCandidate(conversation, consent)!;
     storeTrainingCandidate(candidate);
+    dispatchEvent.mockClear();
     saveAdaptiveLearningPreferences({ enabled: false, allowTraining: false });
     expect(readTrainingCandidates()).toHaveLength(0);
+    expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'gast-learning-queue-updated' }));
   });
 });
 
