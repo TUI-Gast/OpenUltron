@@ -199,6 +199,20 @@ class GastBrainWorker:
             ]}, ensure_ascii=False) + "\n" for row in group), encoding="utf-8")
         return paths
 
+    def finalize_batch(self, rows: list[dict[str, str]], version: str, passed: bool) -> bool:
+        """Persist candidate/consumed state atomically only while consent remains active."""
+        with self.lock:
+            if not self.consent_enabled:
+                return False
+            if passed:
+                self.state["candidate_version"] = version
+                self.state["updated_at"] = now_utc()
+                atomic_json(self.state_path, self.state)
+            ids = {row["id"] for row in rows}
+            self.write_queue([row for row in self.queue() if row["id"] not in ids])
+            with self.consumed_path.open("a", encoding="utf-8") as stream:
+                stream.write("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows))
+            return True
     def command(self, args: list[str], log_path: Path) -> tuple[int, str]:
         with log_path.open("w", encoding="utf-8") as log:
             # Serialize the consent check, process creation, and registration with
@@ -274,16 +288,13 @@ class GastBrainWorker:
                 "promotion": "awaiting-morning-inspection" if passed else "rejected",
                 "warning": "Text similarity against captured holdout answers does not establish factual correctness."
             })
-            if passed:
-                with self.lock:
-                    self.state["candidate_version"] = version
-                    self.state["updated_at"] = now_utc()
-                    atomic_json(self.state_path, self.state)
-            with self.lock:
-                ids = {row["id"] for row in rows}
-                self.write_queue([row for row in self.queue() if row["id"] not in ids])
-                with self.consumed_path.open("a", encoding="utf-8") as stream:
-                    stream.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+            finalized = self.finalize_batch(rows, version, passed)
+            if not finalized:
+                report.update({
+                    "status": "consent-revoked",
+                    "promotion": "not-promoted",
+                    "warning": "Consent was revoked before batch finalization; no candidate or consumed-example state was saved."
+                })
             self.last_run_epoch = time.time()
             self.last_error = ""
         except Exception as exc:
