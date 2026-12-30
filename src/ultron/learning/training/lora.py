@@ -168,22 +168,39 @@ class LoRATrainer:
         dataset: List[Dict[str, Any]] = []
         for pair in pairs:
             text = self._format_pair(pair)
-            encoding = self.tokenizer(
-                text,
-                truncation=True,
-                max_length=self.config.max_seq_length,
-                padding="max_length",
-                return_tensors="pt",
-            )
+            try:
+                encoding = self.tokenizer(
+                    text,
+                    truncation=True,
+                    max_length=self.config.max_seq_length,
+                    padding="max_length",
+                    return_tensors="pt",
+                    return_offsets_mapping=True,
+                )
+            except NotImplementedError as exc:
+                raise ValueError(
+                    "Assistant-only training requires a fast tokenizer with offset mapping; "
+                    "the configured tokenizer does not support return_offsets_mapping."
+                ) from exc
             input_ids = encoding["input_ids"].squeeze(0)
             attention_mask = encoding["attention_mask"].squeeze(0)
             labels = input_ids.clone()
-            prompt_encoding = self.tokenizer(
-                self._format_prompt(pair), truncation=True,
-                max_length=self.config.max_seq_length, return_tensors="pt",
-            )
-            prompt_length = min(int(prompt_encoding["input_ids"].shape[-1]), int(labels.shape[-1]))
-            labels[:prompt_length] = -100
+            prompt = self._format_prompt(pair)
+            if not text.startswith(prompt):
+                raise ValueError(
+                    "The formatted assistant example must start with its user prompt; "
+                    "cannot safely identify assistant-only training tokens."
+                )
+            try:
+                offsets = encoding["offset_mapping"].squeeze(0)
+            except (KeyError, AttributeError) as exc:
+                raise ValueError(
+                    "Assistant-only training requires a fast tokenizer with offset mapping."
+                ) from exc
+            prompt_boundary = len(prompt)
+            # Mask every token that begins inside the prompt. A token spanning
+            # the prompt/answer boundary is masked too, avoiding user-text loss.
+            labels[offsets[:, 0] < prompt_boundary] = -100
             labels[attention_mask == 0] = -100
             if not bool((labels != -100).any()):
                 raise ValueError(

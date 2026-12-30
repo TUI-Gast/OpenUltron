@@ -196,6 +196,32 @@ jobs:
         shell: bash
         run: uv run pytest tests/cli/test_digest_cmd.py tests/speech/test_voice_io.py -q
 
+  lora-regression:
+    name: LoRA assistant-only SFT regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      # These tests are guarded by HAS_TORCH. Install the optional training
+      # extra explicitly so the regression tests execute instead of skipping.
+      - name: Install test and training dependencies
+        run: uv sync --extra dev --extra orchestrator-training
+
+      - name: Run assistant-only masking and padding regressions
+        run: |
+          uv run pytest tests/learning/training/test_lora.py -q \
+            -k "AssistantOnlyLabels or TrainStepMasking" --tb=short
+
   rust:
     runs-on: ubuntu-latest
     defaults:
