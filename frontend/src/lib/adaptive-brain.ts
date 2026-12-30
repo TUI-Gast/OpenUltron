@@ -101,8 +101,10 @@ export interface TrainingCandidate {
   sourceModelId: string;
   createdAt: string;
   approved: boolean;
-  reviewRequired: true;
-  reason: 'user-correction' | 'positive-feedback';
+  reviewRequired: boolean;
+  /** Automatically captured after a completed reply; eligible for the next local training batch. */
+  automatic?: boolean;
+  reason: 'user-correction' | 'positive-feedback' | 'automatic-conversation';
 }
 
 const MAX_TEXT_LENGTH = 6000;
@@ -158,7 +160,42 @@ export function createTrainingCandidate(
   };
 }
 
-/** Only explicitly reviewed and approved candidates may enter a training export. */
+/**
+ * Captures a completed chat turn automatically when both learning consents are
+ * enabled. This is a local learning queue, not proof that the answer is true:
+ * the daily evaluation/report must detect regressions before an adapter is used.
+ */
+export function createAutomaticTrainingCandidate(
+  conversation: ConversationForReview,
+  consent: LearningConsent,
+  messageId: string,
+  now = new Date(),
+): TrainingCandidate | null {
+  if (!consent.enabled || !consent.allowTraining) return null;
+  if (conversation.feedback === 'unhelpful') return null;
+
+  const prompt = conversation.prompt.trim();
+  const answer = conversation.assistantResponse.trim();
+  if (prompt.length < MIN_PROMPT_LENGTH || answer.length < MIN_ANSWER_LENGTH) return null;
+  if (prompt.length > MAX_TEXT_LENGTH || answer.length > MAX_TEXT_LENGTH) return null;
+  if (hasLikelySensitiveData(prompt) || hasLikelySensitiveData(answer)) return null;
+  // Skip obvious transient failures; they are not useful training targets.
+  if (/^(error|request failed|network error|\[error\])/i.test(answer)) return null;
+
+  return {
+    id: `auto-${messageId}`,
+    prompt,
+    answer,
+    sourceModelId: conversation.sourceModelId,
+    createdAt: now.toISOString(),
+    approved: false,
+    reviewRequired: false,
+    automatic: true,
+    reason: 'automatic-conversation',
+  };
+}
+
+/** Manual candidates require approval; automatic candidates enter export only under both opt-ins. */
 export function isTrainingCandidateApproved(
   candidate: TrainingCandidate,
   userApproved: boolean,
@@ -229,7 +266,8 @@ export function readTrainingCandidates(): TrainingCandidate[] {
       typeof item.sourceModelId === 'string' &&
       typeof item.createdAt === 'string' &&
       typeof item.approved === 'boolean' &&
-      item.reviewRequired === true,
+      (item.reviewRequired === true || item.reviewRequired === false) &&
+      (item.automatic !== true || item.reason === 'automatic-conversation'),
     );
   } catch {
     return [];
@@ -240,6 +278,7 @@ function writeTrainingCandidates(candidates: TrainingCandidate[]): void {
   const storage = browserStorage();
   if (!storage) throw new Error('Local browser storage is unavailable.');
   storage.setItem(TRAINING_CANDIDATES_KEY, JSON.stringify(candidates.slice(-100)));
+  notifyTrainingQueueUpdated();
 }
 
 export function storeTrainingCandidate(candidate: TrainingCandidate): boolean {
@@ -258,7 +297,7 @@ export function updateTrainingCandidate(
   const candidates = readTrainingCandidates();
   writeTrainingCandidates(candidates.map((candidate) =>
     candidate.id === id
-      ? { ...candidate, prompt: changes.prompt.trim(), answer: changes.answer.trim(), approved: false }
+      ? { ...candidate, prompt: changes.prompt.trim(), answer: changes.answer.trim(), approved: false, reviewRequired: true, automatic: false }
       : candidate,
   ));
 }
@@ -273,7 +312,7 @@ export function approveTrainingCandidate(id: string): boolean {
   if (candidate.prompt.length > MAX_TEXT_LENGTH || candidate.answer.length > MAX_TEXT_LENGTH) return false;
   if (hasLikelySensitiveData(candidate.prompt) || hasLikelySensitiveData(candidate.answer)) return false;
   writeTrainingCandidates(candidates.map((item) =>
-    item.id === id ? { ...item, approved: true } : item,
+    item.id === id ? { ...item, approved: true, reviewRequired: false } : item,
   ));
   return true;
 }
@@ -282,15 +321,22 @@ export function deleteTrainingCandidate(id: string): void {
   writeTrainingCandidates(readTrainingCandidates().filter((candidate) => candidate.id !== id));
 }
 
+function notifyTrainingQueueUpdated(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('gast-learning-queue-updated'));
+  }
+}
+
 export function clearTrainingCandidates(): void {
   browserStorage()?.removeItem(TRAINING_CANDIDATES_KEY);
+  notifyTrainingQueueUpdated();
 }
 
 export function exportApprovedTrainingExamples(): string {
   const consent = readAdaptiveLearningPreferences();
   if (!consent.enabled || !consent.allowTraining) return '';
   return readTrainingCandidates()
-    .filter((candidate) => candidate.approved === true)
+    .filter((candidate) => candidate.approved === true || candidate.automatic === true)
     .map(({ prompt, answer, sourceModelId }) => JSON.stringify({
       messages: [
         { role: 'user', content: prompt },
