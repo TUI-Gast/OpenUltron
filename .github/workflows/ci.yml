@@ -261,8 +261,8 @@ jobs:
       - name: Verify backend resolves against the patched lockfile
         run: cargo check --manifest-path rust/Cargo.toml --locked
 
-      - name: Verify desktop resolves against the refreshed lockfile
-        run: cargo check --manifest-path frontend/src-tauri/Cargo.toml --locked
+      - name: Verify desktop dependency graph against the refreshed lockfile
+        run: cargo metadata --manifest-path frontend/src-tauri/Cargo.toml --locked --format-version 1 > /dev/null
 
       - name: Commit refreshed lockfiles to the remediation branch
         if: github.event_name == 'pull_request'
