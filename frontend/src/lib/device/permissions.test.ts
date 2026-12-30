@@ -10,6 +10,14 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // Reset the module's fail-closed session latch between isolated test cases.
+  vi.stubGlobal('localStorage', {
+    getItem: () => null,
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  });
+  disableDeviceAgent();
+  vi.unstubAllGlobals();
 });
 
 function installStorage() {
