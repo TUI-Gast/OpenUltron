@@ -36,3 +36,69 @@ def test_revoking_consent_purges_queued_consumed_and_transient_batch_data(tmp_pa
     assert not train.exists()
     assert not holdout.exists()
     assert (adapter / "weights.bin").read_bytes() == b"keep existing version"
+
+
+def test_revocation_waits_for_process_start_and_terminates_registered_worker(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import threading
+
+    model = tmp_path / "model"
+    model.mkdir()
+    worker = GastBrainWorker(model, tmp_path / "data")
+    worker.set_consent(True)
+
+    popen_entered = threading.Event()
+    allow_popen_return = threading.Event()
+    revoke_finished = threading.Event()
+    terminated = threading.Event()
+
+    class FakeProcess:
+        returncode = None
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.returncode = -15
+            terminated.set()
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+            terminated.set()
+
+    process = FakeProcess()
+
+    def blocked_popen(*args, **kwargs):
+        popen_entered.set()
+        if not allow_popen_return.wait(timeout=3):
+            raise TimeoutError("test did not release process startup")
+        return process
+
+    monkeypatch.setattr("scripts.gast_brain.local_worker.subprocess.Popen", blocked_popen)
+    command_thread = threading.Thread(
+        target=lambda: worker.command(["fake-trainer"], tmp_path / "worker.log")
+    )
+    command_thread.start()
+    assert popen_entered.wait(timeout=1)
+
+    revoke_thread = threading.Thread(
+        target=lambda: (worker.set_consent(False), revoke_finished.set())
+    )
+    revoke_thread.start()
+
+    # Revocation cannot finish while Popen is in the atomic check/start/register section.
+    assert not revoke_finished.wait(timeout=0.05)
+    allow_popen_return.set()
+
+    assert revoke_finished.wait(timeout=2)
+    assert terminated.wait(timeout=1)
+    revoke_thread.join(timeout=1)
+    command_thread.join(timeout=2)
+    assert not revoke_thread.is_alive()
+    assert not command_thread.is_alive()
+    assert worker.consent_enabled is False
+    assert worker.process is None
