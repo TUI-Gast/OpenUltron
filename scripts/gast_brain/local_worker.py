@@ -104,13 +104,44 @@ class GastBrainWorker:
         with self.lock:
             self.write_queue([])
 
+    def purge_revoked_training_data(self) -> None:
+        """Remove queued/consumed examples and transient datasets after consent revocation.
+
+        Immutable adapter versions and their reports are deliberately retained: deleting
+        a previously promoted model version would be destructive and requires a separate
+        explicit user decision. Training/holdout JSONL copies are always transient.
+        """
+        process = self.process
+        if process and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        with self.lock:
+            self.write_queue([])
+            for path in (self.consumed_path,):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+            for path in self.versions_dir.glob("*/train.jsonl"):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+            for path in self.versions_dir.glob("*/holdout.jsonl"):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+
     def set_consent(self, enabled: bool) -> None:
         with self.lock:
             self.consent_enabled = enabled
-            if not enabled:
-                self.write_queue([])
-                if self.process and self.process.poll() is None:
-                    self.process.terminate()
+        if not enabled:
+            self.purge_revoked_training_data()
 
     def add_interaction(self, raw: Any) -> bool:
         row = validate_interaction(raw)
