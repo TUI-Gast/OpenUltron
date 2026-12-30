@@ -81,11 +81,35 @@ Return only account-authorized, non-secret information. Do not expose API keys o
 
 Only after a security review, consider user-approved actions such as changing the selected model or managing that user's own conversations. Destructive or externally visible actions require explicit confirmation and server-side authorization.
 
-## ChatGPT surface compatibility gate
+## ChatGPT distribution strategy — blocker solution
 
-OpenAI's current custom MCP connection guidance describes setup through ChatGPT on the web, but custom connection creation is controlled by plan and workspace permissions. Current Help Center guidance lists Business and Enterprise/Edu workspace access; this project must not promise that a personal Free account can add a private custom MCP app. Verify eligibility in the actual account before claiming end-to-end ChatGPT availability.
+Do not make the product depend on a private custom MCP connection being available to the developer's personal account.
 
-The server can still be developed and tested independently using MCP protocol tests while account access is unavailable.
+### Primary distribution path: public Plugins Directory submission
+
+OpenAI's current developer documentation supports submitting a complete plugin package containing a remote MCP server to the universal Plugins Directory shared by ChatGPT and Codex. Once approved and published, users can discover the listing and connect their account through the directory. This is the best-supported distribution route for reaching users who cannot create private custom MCP connections themselves.
+
+Requirements before submission include:
+- A stable, publicly reachable production HTTPS MCP endpoint.
+- A plugin ZIP with the remote MCP URL and authentication configuration.
+- Verified developer or business identity and the required Apps Management permissions.
+- Website, support, privacy policy, and terms URLs.
+- A domain-verification challenge served at the required well-known path.
+- OAuth setup and a reviewer-ready demo account if authentication is required.
+- Exactly five positive and three negative review test cases, release notes, and a demo recording.
+- Successful automated checks and OpenAI review approval; publication is a separate explicit step.
+
+A public listing does not guarantee that every ChatGPT plan can use every app capability. OpenAI says the Plugins Directory is visible across plans, while installation and invocation depend on plan, workspace, role, region, surface, and app capabilities. Therefore, test the published listing on the target Free account before promising Free-plan support.
+
+### Development/testing path: personal plugin where account UI permits
+
+OpenAI's developer quickstart also documents creating a personal plugin by connecting a custom MCP server and invoking it on ChatGPT web. However, the current Help Center availability page says private custom MCP server connections are available to Business and Enterprise/Edu customers. These official pages are not fully aligned. Treat personal custom-MCP creation as an optional account-level test, not as the product's only distribution route. Do not claim it works on a personal Free account until verified in that exact account.
+
+### User age and publisher verification
+
+Public submission requires identity verification and acceptance of developer terms. Do not bypass identity, age, or organization requirements. If the account holder is not eligible to complete publisher verification, pause public submission until an eligible parent/guardian or authorized organization can legitimately own and supervise the publisher account and responsibilities.
+
+The server can be developed and protocol-tested independently while the account's distribution eligibility is checked.
 
 ## Implementation sequence
 
@@ -94,8 +118,9 @@ The server can still be developed and tested independently using MCP protocol te
 3. Implement OAuth 2.1 account linking and per-user token validation.
 4. Deploy the MCP service to stable HTTPS cloud hosting and configure secrets server-side.
 5. Test protocol initialization, tool discovery, valid auth, missing/expired auth, cross-user isolation, timeouts, provider errors, and rate limits.
-6. Connect it to ChatGPT web where the account/workspace supports custom MCP apps.
-7. Add read-only control-panel tools only after Phase 1 passes.
+6. Build a complete plugin package and submit it through the public Plugins Directory route once publisher eligibility and review requirements are met.
+7. Verify installation and invocation from the target ChatGPT web account and plan; keep private custom-MCP setup as an optional development test only.
+8. Add read-only control-panel tools only after Phase 1 passes.
 
 ## Acceptance checks for Phase 1
 
