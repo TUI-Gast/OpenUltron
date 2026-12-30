@@ -33,7 +33,7 @@ export type DeviceActionRisk = 'read' | 'write' | 'external' | 'system';
 export interface PermissionDecision {
   allowed: boolean;
   requiresConfirmation: boolean;
-  reason: 'agent-disabled' | 'capability-not-granted' | 'allowed';
+  reason: 'agent-disabled' | 'capability-not-granted' | 'invalid-risk' | 'allowed';
 }
 
 const DEFAULT_STATE: DevicePermissionState = {
@@ -49,6 +49,7 @@ const VALID_CAPABILITIES = new Set<DeviceCapability>([
   'native-agent', 'applications.launch', 'system.settings',
 ]);
 
+const VALID_ACTION_RISKS = new Set<DeviceActionRisk>(['read', 'write', 'external', 'system']);
 const CONFIRMATION_RISKS = new Set<DeviceActionRisk>(['write', 'external', 'system']);
 let failClosedInMemory = false;
 
@@ -148,6 +149,9 @@ export function decideDeviceAction(
   }
   if (!state.capabilities.includes(capability)) {
     return { allowed: false, requiresConfirmation: false, reason: 'capability-not-granted' };
+  }
+  if (!VALID_ACTION_RISKS.has(risk)) {
+    return { allowed: false, requiresConfirmation: false, reason: 'invalid-risk' };
   }
   return {
     allowed: true,
