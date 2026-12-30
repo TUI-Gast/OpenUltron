@@ -14,7 +14,7 @@ import {
   type AdaptiveLearningPreferences,
   type TrainingCandidate,
 } from '../lib/adaptive-brain';
-import { clearLocalWorkerQueue, fetchLocalWorkerReport, fetchLocalWorkerStatus, readLocalWorkerConnection, saveLocalWorkerConnection, sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from '../lib/local-brain-worker';
+import { clearLocalWorkerQueue, fetchLocalWorkerReport, fetchLocalWorkerStatus, localWorkerConfigured, promoteLocalBrain, readLocalWorkerConnection, rollbackLocalBrain, saveLocalWorkerConnection, sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from '../lib/local-brain-worker';
 
 function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
   return (
@@ -69,6 +69,28 @@ export function AdaptiveBrainPanel() {
       setNotice('Local worker status refreshed.');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Local worker is unavailable.');
+    }
+  };
+
+  const promoteCandidate = async () => {
+    const version = workerStatus?.candidate_version;
+    if (!version) return;
+    try {
+      await promoteLocalBrain(version);
+      await refreshWorker();
+      setNotice('Evaluated adapter promoted. Inference will use it when the worker is started with --serve-adapter.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not promote the adapter.');
+    }
+  };
+
+  const rollbackBrain = async () => {
+    try {
+      await rollbackLocalBrain();
+      await refreshWorker();
+      setNotice('Gast Brain rolled back to the previous version.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not roll back Gast Brain.');
     }
   };
 
@@ -169,8 +191,27 @@ export function AdaptiveBrainPanel() {
             style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>Refresh status / report</button>
         </div>
         {workerStatus && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-          Worker: {workerStatus.training ? 'training' : 'idle'} · {workerStatus.pending_examples} pending · Active brain: {workerStatus.active_version || 'base model'} · Candidate: {workerStatus.candidate_version || 'none'}
+          Worker: {workerStatus.training ? 'training' : 'idle'} · {workerStatus.pending_examples} pending · Active brain: {workerStatus.active_version || 'base model'} · Candidate: {workerStatus.candidate_version || 'none'} · Inference: {workerStatus.inference_ready ? 'ready' : workerStatus.inference_enabled ? 'not ready' : 'disabled'}
         </p>}
+        {workerStatus && (
+          <div className="flex flex-wrap gap-2">
+            {workerStatus.candidate_version && (
+              <button type="button" onClick={() => void promoteCandidate()}
+                className="px-3 py-1.5 rounded-lg text-xs"
+                style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
+                Promote evaluated candidate
+              </button>
+            )}
+            {workerStatus.previous_version && (
+              <button type="button" onClick={() => void rollbackBrain()}
+                className="px-3 py-1.5 rounded-lg text-xs"
+                style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                Roll back brain
+              </button>
+            )}
+          </div>
+        )}
+
         {workerReport?.available && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
           Latest report: {workerReport.latest_run?.status || workerReport.status || 'available'} · {workerReport.latest_run?.run_id || workerReport.date || 'daily inspection'}
         </p>}
