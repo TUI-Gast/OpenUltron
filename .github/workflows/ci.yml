@@ -243,15 +243,22 @@ jobs:
       - name: Update desktop crates with fixed releases
         run: |
           cargo update --manifest-path frontend/src-tauri/Cargo.toml -p zbus@5.16.0 --precise 5.19.2
+          # Updating zbus 5 also moves zvariant 5.12.0 to 5.15.2.
+          # Do not issue a second update against the now-absent old package ID.
           cargo update --manifest-path frontend/src-tauri/Cargo.toml -p zbus@6.9.0 --precise 6.10.0
-          cargo update --manifest-path frontend/src-tauri/Cargo.toml -p zvariant@5.12.0 --precise 5.15.2
           cargo update --manifest-path frontend/src-tauri/Cargo.toml -p field-offset --precise 0.3.8
 
       - name: Resolve patched backend event stream
         run: cargo update --manifest-path rust/Cargo.toml -p eventsource-stream
 
       - name: Test vendored eventsource-stream BOM handling
-        run: cargo test --manifest-path rust/Cargo.toml -p eventsource-stream --locked
+        run: cargo test --manifest-path rust/vendor/eventsource-stream/Cargo.toml
+
+      - name: Verify backend resolves against the patched lockfile
+        run: cargo check --manifest-path rust/Cargo.toml --locked
+
+      - name: Verify desktop resolves against the refreshed lockfile
+        run: cargo check --manifest-path frontend/src-tauri/Cargo.toml --locked
 
       - name: Upload refreshed lockfiles
         uses: actions/upload-artifact@v4
