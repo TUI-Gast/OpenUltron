@@ -12,6 +12,7 @@ def test_vllm_command_loads_the_selected_peft_adapter_from_local_disk(tmp_path: 
     base.mkdir()
     adapter = tmp_path / "versions" / "v1" / "adapter"
     adapter.mkdir(parents=True)
+    (adapter / "adapter_config.json").write_text('{"r": 8}', encoding="utf-8")
     runtime = VllmAdapterRuntime(base, executable="/usr/bin/vllm")
 
     command = runtime.command(adapter)
