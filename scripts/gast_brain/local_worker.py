@@ -415,9 +415,8 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
         server_version = "GastLocalWorker/0.4"
         def log_message(self, fmt: str, *args: Any) -> None:
             return
-        def respond(self, code: int, value: dict[str, Any] | None = None) -> None:
+        def cors_headers(self) -> None:
             origin = self.headers.get("Origin", "")
-            self.send_response(code)
             if origin in origins:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
@@ -425,6 +424,10 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
                 self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
                 if self.headers.get("Access-Control-Request-Private-Network") == "true":
                     self.send_header("Access-Control-Allow-Private-Network", "true")
+
+        def respond(self, code: int, value: dict[str, Any] | None = None) -> None:
+            self.send_response(code)
+            self.cors_headers()
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
             payload = json.dumps(value or {}).encode()
@@ -470,7 +473,50 @@ def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
                 if not 1 <= length <= MAX_BODY:
                     raise ValueError("Invalid request body size.")
                 value = json.loads(self.rfile.read(length))
-                if self.path == "/v1/consent":
+                if self.path == "/v1/chat/completions":
+                    runtime = worker.adapter_runtime
+                    if runtime is None or not runtime.ready():
+                        self.respond(503, {"error": "No promoted Gast adapter is being served. Start the worker with --serve-adapter and promote an evaluated adapter."})
+                        return
+                    if not isinstance(value, dict) or not isinstance(value.get("messages"), list):
+                        raise ValueError("Chat request must include a messages array.")
+                    connection, upstream = runtime.request(value)
+                    if upstream.status >= 400:
+                        raw = upstream.read(MAX_BODY)
+                        connection.close()
+                        try:
+                            detail = json.loads(raw.decode("utf-8"))
+                        except (UnicodeDecodeError, json.JSONDecodeError):
+                            detail = {"error": raw.decode("utf-8", errors="replace")[:1000]}
+                        self.respond(upstream.status, detail if isinstance(detail, dict) else {"error": "vLLM request failed."})
+                        return
+                    self.send_response(upstream.status)
+                    self.cors_headers()
+                    self.send_header("Content-Type", upstream.getheader("Content-Type", "text/event-stream"))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    try:
+                        while True:
+                            chunk = upstream.read1(8192)
+                            if not chunk:
+                                break
+                            self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii") + chunk + b"\r\n")
+                            self.wfile.flush()
+                        self.wfile.write(b"0\r\n\r\n")
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    finally:
+                        connection.close()
+                elif self.path == "/v1/brain/promote":
+                    version = value.get("version") if isinstance(value, dict) else None
+                    if not isinstance(version, str) or not version:
+                        raise ValueError("A candidate version is required.")
+                    self.respond(200, worker.promote(version))
+                elif self.path == "/v1/brain/rollback":
+                    self.respond(200, worker.rollback())
+                elif self.path == "/v1/consent":
                     enabled = isinstance(value, dict) and value.get("enabled") is True
                     worker.set_consent(enabled)
                     self.respond(200, {"consent_enabled": enabled})
