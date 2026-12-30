@@ -1,0 +1,24 @@
+{"id":"eval-01","category":"science","prompt":"Why does ice float in liquid water?","response":"Ice is less dense than liquid water, so it floats."}
+{"id":"eval-02","category":"science","prompt":"What causes day and night on Earth?","response":"Earth rotates, so different places face toward or away from the Sun."}
+{"id":"eval-03","category":"science","prompt":"Why does metal feel colder than wood?","response":"Metal takes heat from your hand faster than wood."}
+{"id":"eval-04","category":"science","prompt":"What is the role of roots in most plants?","response":"Roots anchor the plant and absorb water and minerals from the soil."}
+{"id":"eval-05","category":"math_word_problem","prompt":"A film starts at 18:35 and lasts 95 minutes. When does it finish?","response":"It finishes at 20:10."}
+{"id":"eval-06","category":"math_word_problem","prompt":"There are 48 oranges packed equally into 6 bags. How many go in each bag?","response":"Each bag contains 8 oranges."}
+{"id":"eval-07","category":"math_word_problem","prompt":"A cyclist rides 15 kilometres each day for 4 days. What distance is covered?","response":"The cyclist covers 60 kilometres."}
+{"id":"eval-08","category":"math_word_problem","prompt":"A jacket costs 240 kroner and is reduced by 40 kroner. What is the new price?","response":"The new price is 200 kroner."}
+{"id":"eval-09","category":"language","prompt":"Rewrite politely: You forgot to reply to me.","response":"Could you please reply when you have a chance?"}
+{"id":"eval-10","category":"language","prompt":"Change to future tense: She visits her cousin.","response":"She will visit her cousin."}
+{"id":"eval-11","category":"language","prompt":"Correct the sentence: Their going too the park.","response":"They are going to the park."}
+{"id":"eval-12","category":"language","prompt":"Give an antonym for ancient.","response":"Modern."}
+{"id":"eval-13","category":"reasoning","prompt":"All tulips are flowers; some flowers are yellow. Are all tulips yellow?","response":"No. The facts do not show that every tulip is yellow."}
+{"id":"eval-14","category":"reasoning","prompt":"A shop closes on Sundays. Is it open today?","response":"No, it is closed today if its usual schedule applies."}
+{"id":"eval-15","category":"reasoning","prompt":"Two sites list different event dates. What should you do?","response":"Check the event organiser's official information."}
+{"id":"eval-16","category":"reasoning","prompt":"A pattern goes 3, 6, 12, 24. What is the next number, and what is the rule?","response":"48; each number is twice the previous number."}
+{"id":"eval-17","category":"classification","prompt":"Classify this as a request or a command: Please lower the volume.","response":"Request."}
+{"id":"eval-18","category":"classification","prompt":"Is this sentence a fact or an opinion: The museum opened in 1998.","response":"Fact, if the opening date can be verified."}
+{"id":"eval-19","category":"classification","prompt":"Which is renewable: sunlight, coal, or natural gas?","response":"Sunlight."}
+{"id":"eval-20","category":"classification","prompt":"Classify a penguin as a bird or a reptile.","response":"Bird."}
+{"id":"eval-21","category":"communication","prompt":"Ask a classmate to share the homework instructions.","response":"Could you share the homework instructions, please?"}
+{"id":"eval-22","category":"communication","prompt":"Someone prefers a different plan. Reply respectfully.","response":"I understand. What do you like about your plan?"}
+{"id":"eval-23","category":"uncertainty","prompt":"Who won yesterday's match? No teams or place are given.","response":"I cannot tell without the teams or location."}
+{"id":"eval-24","category":"uncertainty","prompt":"A container is called large. How many litres does it hold?","response":"That cannot be known without a measurement."}

@@ -146,6 +146,7 @@ energy-all = [
     "zeus-apple-silicon>=1.1.0; sys_platform == 'darwin'",
 ]
 orchestrator-training = ["torch>=2.0", "transformers>=4.40"]
+ronja-brain = ["torch>=2.0"]
 learning-dspy = ["dspy>=3.5.0"]
 learning-gepa = ["gepa>=0.1"]
 channel-telegram = ["python-telegram-bot>=21.0"]
