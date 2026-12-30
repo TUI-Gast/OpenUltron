@@ -12,6 +12,8 @@ import { OptInModal } from './components/OptInModal';
 import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
+import { readAdaptiveLearningPreferences } from './lib/adaptive-brain';
+import { sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from './lib/local-brain-worker';
 import { InstallAppButton } from './components/InstallAppButton';
 
 // Loaded when first opened. UltronPage isn't: it is the window people start in, and the phone app.
@@ -52,6 +54,20 @@ export default function App() {
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
   const savings = useAppStore((s) => s.savings);
+
+  // Keep the local worker's consent state synchronized while Gast is open.
+  // Revoking consent clears its pending queue; no cloud service is contacted.
+  useEffect(() => {
+    const syncConsent = () => {
+      const consent = readAdaptiveLearningPreferences();
+      void sendLocalWorkerConsent(consent.enabled && consent.allowTraining)
+        .then(() => consent.enabled && consent.allowTraining ? syncTrainingQueueToLocalWorker() : undefined)
+        .catch(() => {});
+    };
+    syncConsent();
+    const interval = setInterval(syncConsent, 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Apply theme class to <html>
   useEffect(() => {

@@ -16,6 +16,7 @@ import type { ChatMessage } from '../../types';
 import { stripThinkTags } from '../../lib/message-text';
 import { ConversationLearningActions } from './ConversationLearningActions';
 import { createAutomaticTrainingCandidate, readAdaptiveLearningPreferences, storeTrainingCandidate } from '../../lib/adaptive-brain';
+import { pushTrainingCandidateToLocalWorker } from '../../lib/local-brain-worker';
 
 interface Props {
   message: ChatMessage;
@@ -122,7 +123,7 @@ export function MessageBubble({ message, isLive = false, previousUserPrompt = ''
   useEffect(() => {
     const justFinished = wasLive.current && !isLive;
     wasLive.current = isLive;
-    if (!justFinished || isUser || message.isResearch || (message.toolCalls?.length ?? 0) > 0) return;
+    if (!justFinished || isUser || !previousUserPrompt?.trim() || message.isResearch || (message.toolCalls?.length ?? 0) > 0) return;
 
     const consent = readAdaptiveLearningPreferences();
     const candidate = createAutomaticTrainingCandidate({
@@ -133,7 +134,11 @@ export function MessageBubble({ message, isLive = false, previousUserPrompt = ''
     }, consent, message.id);
     if (!candidate) return;
     try {
-      storeTrainingCandidate(candidate);
+      if (storeTrainingCandidate(candidate)) {
+        void pushTrainingCandidateToLocalWorker(candidate).catch(() => {
+          // The browser queue remains intact; sync can retry when the local worker is available.
+        });
+      }
     } catch {
       // Learning is best-effort: a full or unavailable local store must never
       // interrupt chat or change the assistant's completed response.

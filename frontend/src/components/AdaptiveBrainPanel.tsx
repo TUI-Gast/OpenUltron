@@ -14,6 +14,7 @@ import {
   type AdaptiveLearningPreferences,
   type TrainingCandidate,
 } from '../lib/adaptive-brain';
+import { clearLocalWorkerQueue, fetchLocalWorkerReport, fetchLocalWorkerStatus, readLocalWorkerConnection, saveLocalWorkerConnection, sendLocalWorkerConsent, syncTrainingQueueToLocalWorker } from '../lib/local-brain-worker';
 
 function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
   return (
@@ -32,6 +33,10 @@ export function AdaptiveBrainPanel() {
   const [candidates, setCandidates] = useState<TrainingCandidate[]>(() => readTrainingCandidates());
   const [editing, setEditing] = useState<Record<string, { prompt: string; answer: string }>>({});
   const [notice, setNotice] = useState('');
+  const [workerUrl, setWorkerUrl] = useState(() => readLocalWorkerConnection().baseUrl);
+  const [workerToken, setWorkerToken] = useState(() => readLocalWorkerConnection().token);
+  const [workerStatus, setWorkerStatus] = useState<any>(null);
+  const [workerReport, setWorkerReport] = useState<any>(null);
   const capabilities = useMemo(() => detectRuntimeCapabilities(), []);
   const recommendation = useMemo(() => recommendLocalModel(capabilities), [capabilities]);
 
@@ -43,9 +48,34 @@ export function AdaptiveBrainPanel() {
     return () => window.removeEventListener('gast-learning-queue-updated', onQueueUpdated);
   }, []);
 
+  const connectWorker = async () => {
+    try {
+      saveLocalWorkerConnection(workerUrl, workerToken);
+      await sendLocalWorkerConsent(preferences.enabled && preferences.allowTraining);
+      if (preferences.enabled && preferences.allowTraining) await syncTrainingQueueToLocalWorker();
+      const status = await fetchLocalWorkerStatus();
+      setWorkerStatus(status);
+      setNotice('Connected to Gast Local Brain Worker.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not connect to the local worker.');
+    }
+  };
+
+  const refreshWorker = async () => {
+    try {
+      const [status, report] = await Promise.all([fetchLocalWorkerStatus(), fetchLocalWorkerReport()]);
+      setWorkerStatus(status);
+      setWorkerReport(report);
+      setNotice('Local worker status refreshed.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Local worker is unavailable.');
+    }
+  };
+
   const updatePreferences = (next: AdaptiveLearningPreferences) => {
     try {
       saveAdaptiveLearningPreferences(next);
+      void sendLocalWorkerConsent(next.enabled && next.allowTraining).catch(() => {});
       setPreferences(readAdaptiveLearningPreferences());
       refresh();
       setNotice(next.enabled ? 'Learning preferences saved on this device.' : 'Learning disabled; saved training candidates were cleared.');
@@ -70,10 +100,11 @@ export function AdaptiveBrainPanel() {
     setNotice('Exported eligible automatic captures and manually approved examples.');
   };
 
-  const saveEdit = (candidate: TrainingCandidate) => {
+  const saveEdit = async (candidate: TrainingCandidate) => {
     const value = editing[candidate.id];
     if (!value) return;
     updateTrainingCandidate(candidate.id, value);
+    try { await clearLocalWorkerQueue(); await syncTrainingQueueToLocalWorker(); } catch { /* local browser edits remain saved */ }
     setEditing((current) => { const next = { ...current }; delete next[candidate.id]; return next; });
     refresh();
     setNotice('Edited example saved. It must be approved again.');
@@ -116,6 +147,34 @@ export function AdaptiveBrainPanel() {
       <div className="rounded-lg p-3 text-xs" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>
         Privacy: eligible examples stay in this browser/device's local storage and are not uploaded by this feature. Browser storage is not encrypted. Turning off either consent clears the queue. Filters are first-pass checks, not guaranteed anonymization. Automatic capture does not mean every answer is correct; inspect the daily report and compare each new adapter before using it.
       </div>
+      <div className="rounded-lg p-3 space-y-3" style={{ background: 'var(--color-bg-secondary)' }}>
+        <div>
+          <div className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Local training worker</div>
+          <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+            Connect this browser to the worker running on your own computer. The token is kept in this browser tab's session storage.
+          </p>
+        </div>
+        <label className="block text-xs" style={{ color: 'var(--color-text-secondary)' }}>Worker address
+          <input value={workerUrl} onChange={(event) => setWorkerUrl(event.target.value)} className="block w-full mt-1 rounded p-2 text-xs"
+            placeholder="http://127.0.0.1:8765" style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+        </label>
+        <label className="block text-xs" style={{ color: 'var(--color-text-secondary)' }}>Local worker token
+          <input type="password" value={workerToken} onChange={(event) => setWorkerToken(event.target.value)} className="block w-full mt-1 rounded p-2 text-xs"
+            placeholder="Paste the token printed by local_worker.py" style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void connectWorker()} className="px-3 py-1.5 rounded-lg text-xs"
+            style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Connect worker</button>
+          <button type="button" onClick={() => void refreshWorker()} className="px-3 py-1.5 rounded-lg text-xs"
+            style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>Refresh status / report</button>
+        </div>
+        {workerStatus && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+          Worker: {workerStatus.training ? 'training' : 'idle'} · {workerStatus.pending_examples} pending · Active brain: {workerStatus.active_version || 'base model'} · Candidate: {workerStatus.candidate_version || 'none'}
+        </p>}
+        {workerReport?.available && <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+          Latest report: {workerReport.latest_run?.status || workerReport.status || 'available'} · {workerReport.latest_run?.run_id || workerReport.date || 'daily inspection'}
+        </p>}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-sm" style={{ color: 'var(--color-text)' }}>Hardware recommendation</div>
@@ -138,6 +197,7 @@ export function AdaptiveBrainPanel() {
         </button>
         <button type="button" onClick={() => {
           clearTrainingCandidates();
+          void clearLocalWorkerQueue().catch(() => {});
           refresh();
           setEditing({});
           setNotice('All saved training examples were deleted from this device.');
@@ -185,7 +245,7 @@ export function AdaptiveBrainPanel() {
                     <button type="button" onClick={() => approve(candidate)} className="text-xs px-2 py-1 rounded cursor-pointer"
                       style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Approve for training</button>
                   )}
-                  <button type="button" onClick={() => { deleteTrainingCandidate(candidate.id); refresh(); }}
+                  <button type="button" onClick={() => { deleteTrainingCandidate(candidate.id); void clearLocalWorkerQueue().then(syncTrainingQueueToLocalWorker).catch(() => {}); refresh(); }}
                     className="text-xs px-2 py-1 rounded cursor-pointer" style={{ color: 'var(--color-error)' }}>Delete</button>
                 </div>
               </article>

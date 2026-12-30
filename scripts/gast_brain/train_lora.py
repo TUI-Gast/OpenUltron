@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline, approval-gated LoRA trainer for Gast Brain V0.2.
+"""Offline, local-only LoRA trainer for Gast Brain.
 
 The runner reads only the explicit JSONL file passed by the user. It never
 downloads a base model, uploads data, or modifies an existing model checkpoint.
@@ -30,7 +30,7 @@ def contains_sensitive_text(value: str) -> bool:
     return any(pattern.search(value) for pattern in SENSITIVE_PATTERNS)
 
 
-def read_approved_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
+def read_training_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
     if not path.is_file():
         raise ValueError(f"Dataset file does not exist: {path}")
     raw = path.read_bytes()
@@ -73,13 +73,18 @@ def read_approved_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
             raise ValueError(f"Dataset exceeds the {MAX_EXAMPLES}-example safety limit.")
 
     if not rows:
-        raise ValueError("No valid approved examples were found.")
+        raise ValueError("No valid training examples were found.")
     return rows, digest
 
 
+def read_approved_jsonl(path: Path) -> tuple[list[dict[str, str]], str]:
+    """Backward-compatible alias used by the V0.2 tests and scripts."""
+    return read_training_jsonl(path)
+
+
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Train a new local Gast LoRA adapter from approved JSONL.")
-    parser.add_argument("--data", required=True, type=Path, help="Explicitly exported Gast approved JSONL file.")
+    parser = argparse.ArgumentParser(description="Train a new local Gast LoRA adapter from the worker's local batch.")
+    parser.add_argument("--data", required=True, type=Path, help="Local Gast training JSONL file.")
     parser.add_argument("--model", required=True, type=Path, help="Existing local Hugging Face model directory; remote IDs are not accepted.")
     parser.add_argument("--output", required=True, type=Path, help="New output directory. It must not already exist.")
     parser.add_argument("--validate-only", action="store_true", help="Validate data and local paths without importing ML libraries.")
@@ -109,8 +114,8 @@ def main() -> int:
         if args.batch_size < 1 or args.gradient_accumulation < 1 or args.rank < 1:
             raise ValueError("batch size, gradient accumulation, and LoRA rank must be positive.")
 
-        examples, dataset_hash = read_approved_jsonl(data_path)
-        print(f"Validated {len(examples)} unique approved examples.")
+        examples, dataset_hash = read_training_jsonl(data_path)
+        print(f"Validated {len(examples)} unique training examples.")
         print(f"Dataset SHA-256: {dataset_hash}")
         print(f"Local base model: {model_path}")
         print(f"New adapter destination: {output_path}")
@@ -124,7 +129,6 @@ def main() -> int:
             from transformers import (
                 AutoModelForCausalLM,
                 AutoTokenizer,
-                DataCollatorForLanguageModeling,
                 Trainer,
                 TrainingArguments,
             )
@@ -160,24 +164,55 @@ def main() -> int:
         ))
         model.print_trainable_parameters()
 
-        texts: list[str] = []
+        features: list[dict[str, list[int]]] = []
         for example in examples:
             messages = [
                 {"role": "user", "content": example["prompt"]},
                 {"role": "assistant", "content": example["answer"]},
             ]
             if getattr(tokenizer, "chat_template", None):
-                text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+                prompt_ids = tokenizer.apply_chat_template(
+                    messages[:1], tokenize=True, add_generation_prompt=True
+                )
+                full_ids = tokenizer.apply_chat_template(
+                    messages, tokenize=True, add_generation_prompt=False
+                )
             else:
-                text = f"User: {example['prompt']}\nAssistant: {example['answer']}{tokenizer.eos_token or ''}"
-            texts.append(text)
+                prompt_text = f"User: {example['prompt']}\nAssistant:"
+                full_text = f"User: {example['prompt']}\nAssistant: {example['answer']}{tokenizer.eos_token or ''}"
+                prompt_ids = tokenizer(prompt_text, add_special_tokens=True)["input_ids"]
+                full_ids = tokenizer(full_text, add_special_tokens=True)["input_ids"]
+            full_ids = full_ids[:args.max_length]
+            prompt_length = min(len(prompt_ids), len(full_ids))
+            labels = [-100] * prompt_length + full_ids[prompt_length:]
+            if not any(label != -100 for label in labels):
+                continue
+            features.append({
+                "input_ids": full_ids,
+                "attention_mask": [1] * len(full_ids),
+                "labels": labels,
+            })
+        if len(features) < 2:
+            raise ValueError("Too few examples retain assistant tokens after truncation.")
 
-        encoded = tokenizer(texts, truncation=True, max_length=args.max_length, padding=False)
         class TrainingRows(torch.utils.data.Dataset):
             def __len__(self) -> int:
-                return len(encoded["input_ids"])
+                return len(features)
             def __getitem__(self, index: int) -> dict[str, list[int]]:
-                return {key: values[index] for key, values in encoded.items()}
+                return features[index]
+
+        class AssistantOnlyCollator:
+            def __call__(self, batch: list[dict[str, list[int]]]) -> dict[str, Any]:
+                width = max(len(row["input_ids"]) for row in batch)
+                input_ids = torch.full((len(batch), width), tokenizer.pad_token_id, dtype=torch.long)
+                attention_mask = torch.zeros((len(batch), width), dtype=torch.long)
+                labels = torch.full((len(batch), width), -100, dtype=torch.long)
+                for index, row in enumerate(batch):
+                    length = len(row["input_ids"])
+                    input_ids[index, :length] = torch.tensor(row["input_ids"], dtype=torch.long)
+                    attention_mask[index, :length] = 1
+                    labels[index, :length] = torch.tensor(row["labels"], dtype=torch.long)
+                return {"input_ids": input_ids, "attention_mask": attention_mask, "labels": labels}
 
         output_path.mkdir(parents=True, exist_ok=False)
         training_args = TrainingArguments(
@@ -196,17 +231,17 @@ def main() -> int:
             model=model,
             args=training_args,
             train_dataset=TrainingRows(),
-            data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False),
+            data_collator=AssistantOnlyCollator(),
         )
         trainer.train()
         model.save_pretrained(str(output_path / "adapter"))
         tokenizer.save_pretrained(str(output_path / "adapter"))
         manifest = {
-            "name": "Gast Brain V0.2 LoRA adapter",
+            "name": "Gast Brain local LoRA adapter",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "base_model_local_path": str(model_path),
             "dataset_sha256": dataset_hash,
-            "approved_example_count": len(examples),
+            "training_example_count": len(examples),
             "epochs": args.epochs,
             "learning_rate": args.learning_rate,
             "max_length": args.max_length,
