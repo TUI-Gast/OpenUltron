@@ -413,6 +413,7 @@ class GastBrainWorker:
 def make_handler(worker: GastBrainWorker, token: str, origins: set[str]):
     class Handler(BaseHTTPRequestHandler):
         server_version = "GastLocalWorker/0.4"
+        protocol_version = "HTTP/1.1"
         def log_message(self, fmt: str, *args: Any) -> None:
             return
         def cors_headers(self) -> None:
