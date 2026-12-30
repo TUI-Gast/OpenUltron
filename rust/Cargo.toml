@@ -19,6 +19,7 @@ members = [
     "crates/ultron-a2a",
     "crates/ultron-scheduler",
 ]
+exclude = ["vendor/eventsource-stream"]
 
 # uuid 1.27 requires Rust 1.89; keep this aligned with rust-toolchain.toml.
 [workspace.package]
@@ -50,3 +51,7 @@ fnmatch-regex = "0.2"
 url = "2"
 rig-core = "0.31"
 schemars = "1"
+
+[patch.crates-io]
+# Local 0.2.3 source carries upstream PR #10's UTF-8 BOM boundary fix; keep the required crate version while replacing the vulnerable source.
+eventsource-stream = { path = "vendor/eventsource-stream" }
