@@ -1,0 +1,39 @@
+name: Security lock refresh evidence
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-and-test-locks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Update desktop crates with fixed releases
+        run: |
+          cargo update --manifest-path frontend/src-tauri/Cargo.toml -p zbus@5.16.0 --precise 5.19.2
+          cargo update --manifest-path frontend/src-tauri/Cargo.toml -p zbus@6.9.0 --precise 6.10.0
+          cargo update --manifest-path frontend/src-tauri/Cargo.toml -p zvariant@5.12.0 --precise 5.15.2
+          cargo update --manifest-path frontend/src-tauri/Cargo.toml -p field-offset --precise 0.3.8
+
+      - name: Resolve patched backend event stream
+        run: cargo update --manifest-path rust/Cargo.toml -p eventsource-stream
+
+      - name: Test vendored eventsource-stream BOM handling
+        run: cargo test --manifest-path rust/Cargo.toml -p eventsource-stream --locked
+
+      - name: Upload refreshed lockfiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-security-lockfiles
+          path: |
+            frontend/src-tauri/Cargo.lock
+            rust/Cargo.lock
+          if-no-files-found: error
