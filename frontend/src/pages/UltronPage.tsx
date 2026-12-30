@@ -125,7 +125,7 @@ const PRE_ROLL_S = 0.5; // audio kept from before the voice was noticed
 const RING_S = MAX_UTTERANCE_MS / 1000 + 2;
 const HISTORY_LIMIT = 12;
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
-const NEW_CHAT = /^\W*(gast\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(gast\W+)?forget (this|our) (conversation|chat)\W*$/i;
+const NEW_CHAT = /^\W*((gast|ultron)\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*((gast|ultron)\W+)?forget (this|our) (conversation|chat)\W*$/i;
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
 // Saying just one of these while Gast talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
@@ -1397,7 +1397,7 @@ export function UltronPage() {
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
       if (settingsRef.current.wakeWord) {
         // ponytail: fuzzy list of how speech-to-text tends to mishear "Gast".
-        const WAKE = /\b(gast|gasts)\b/i;
+        const WAKE = /\b(gast|gasts|ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
         // Only the first question needs the wake word; follow-ups within
         // FOLLOW_UP_MS of Gast finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
