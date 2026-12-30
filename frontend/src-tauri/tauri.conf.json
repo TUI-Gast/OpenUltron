@@ -41,7 +41,7 @@
     ],
     "category": "Utility",
     "shortDescription": "On-device AI assistant with energy monitoring and trace debugging",
-    "longDescription": "Gast Desktop wraps the Ultron research framework in a native desktop application with real-time energy monitoring, trace debugging, learning curve visualization, and memory browsing.",
+    "longDescription": "Gast Desktop wraps the Gast AI framework in a native desktop application with real-time energy monitoring, trace debugging, learning curve visualization, and memory browsing.",
     "macOS": {
       "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "10.15",
