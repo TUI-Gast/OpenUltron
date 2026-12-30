@@ -33,6 +33,7 @@ jobs:
           tests/gast_brain/test_training_data.py
           tests/gast_brain/test_local_worker.py
           tests/gast_brain/test_evaluate_adapter.py
+          tests/gast_brain/test_consent_revocation.py
 
   frontend-validation:
     runs-on: ubuntu-latest
