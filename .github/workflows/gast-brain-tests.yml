@@ -52,3 +52,5 @@ jobs:
       - name: Run learning and chat telemetry tests
         working-directory: frontend
         run: npx vitest run src/lib/adaptive-brain.test.ts src/lib/chat-telemetry.test.ts
+
+# Consent-revocation regression coverage is included by the tests/gast_brain/** path.
