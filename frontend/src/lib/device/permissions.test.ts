@@ -65,4 +65,38 @@ describe('Gast Device Agent permissions', () => {
     expect(decideDeviceAction('files.read').allowed).toBe(true);
     expect(decideDeviceAction('files.write').allowed).toBe(false);
   });
+
+  it('fails closed when browser storage refuses to save permissions', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => { throw new Error('storage disabled'); },
+    });
+
+    const result = enableDeviceAgent(['files.read']);
+    expect(result.enabled).toBe(false);
+    expect(result.capabilities).toEqual([]);
+    expect(decideDeviceAction('files.read').allowed).toBe(false);
+  });
+
+  it('sanitizes malformed stored permissions and unknown capability names', () => {
+    const values = new Map<string, string>([[
+      DEVICE_PERMISSION_KEY,
+      JSON.stringify({
+        schemaVersion: 999,
+        enabled: true,
+        capabilities: ['files.read', 'unknown.capability', 'files.read'],
+        updatedAt: 'invalid',
+      }),
+    ]]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+    });
+
+    const state = getDevicePermissionState();
+    expect(state.enabled).toBe(true);
+    expect(state.capabilities).toEqual(['files.read']);
+    expect(state.schemaVersion).toBe(1);
+    expect(state.updatedAt).toBe(0);
+  });
 });
