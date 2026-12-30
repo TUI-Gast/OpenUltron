@@ -27,7 +27,7 @@ const TITLES: Record<SettingsPage, string> = {
   voice: 'Voice and language',
   talk: 'Conversation',
   look: 'Look and theme',
-  support: 'Support Ultron',
+  support: 'Support Gast',
   about: 'About and help',
   help: 'What you can say',
   notes: 'What’s new',
@@ -42,7 +42,7 @@ const LANGS: Record<Settings['lang'], string> = {
 };
 type LookId = Settings['orb'] | 'humanoid';
 const LOOKS: [LookId, string, string][] = [
-  ['neural', 'Neural orb', 'The red orb that reacts to everything. Ultron’s own'],
+  ['neural', 'Neural orb', 'The red orb that reacts to everything. Gast’s own'],
   ['classic', 'Web orb', 'A glowing web. Lighter, for older phones'],
   ['humanoid', 'Humanoid', 'The hologram, full screen'],
 ];
@@ -117,7 +117,7 @@ export function PhoneSettings(p: Props) {
               <Row icon={Palette} name="Look and theme" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
             </Card>
             <Card>
-              <Row icon={Heart} name="Support Ultron" now={p.supporter ? `Thank you, ${p.supporter.who}` : 'Ultron is free. Help keep it going'} onClick={() => go('support')} />
+              <Row icon={Heart} name="Support Gast" now={p.supporter ? `Thank you, ${p.supporter.who}` : 'Gast is free. Help keep it going'} onClick={() => go('support')} />
               <Row icon={CircleHelp} name="About and help" now={found ? `Version ${found} is ready for you` : `Version ${version}`} dot={!!found} onClick={() => go('about')} />
             </Card>
           </>
@@ -162,7 +162,7 @@ export function PhoneSettings(p: Props) {
               <label>
                 Voice engine
                 <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                  <option value="ultron">Ultron (deep, metallic)</option>
+                  <option value="ultron">Gast (deep, metallic)</option>
                   <option value="browser">Phone voice (instant)</option>
                   <option value="kokoro">Kokoro (your PC, about 3 s per sentence)</option>
                 </select>
@@ -191,7 +191,7 @@ export function PhoneSettings(p: Props) {
               <input type="range" min="0.7" max="1.5" step="0.05" value={s.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
             <Card>
-              <Switch name="Say “Ultron” to start" now="Follow-ups within 30 seconds don’t need it" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
+              <Switch name="Say “Gast” to start" now="Follow-ups within 30 seconds don’t need it" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
             </Card>
           </>
         )}
@@ -200,7 +200,7 @@ export function PhoneSettings(p: Props) {
           <>
             <Pick name="Replies" now={s.replyStyle} from={[['short', 'Short'], ['detailed', 'Detailed']]} onPick={(v) => update({ replyStyle: v })} />
             <label>
-              Ultron calls you
+              Gast calls you
               <input value={s.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="sir" />
             </label>
             <label>
@@ -229,7 +229,7 @@ export function PhoneSettings(p: Props) {
                 ))}
               </Card>
             </fieldset>
-            <p className="jv-hint">Ultron opens with this one. Say “humanoid mode” or “orb mode”, or tap the figure at the top, to change it for now.</p>
+            <p className="jv-hint">Gast opens with this one. Say “humanoid mode” or “orb mode”, or tap the figure at the top, to change it for now.</p>
             <fieldset>
               <legend>Colour <output>{p.accents[s.accent].label}</output></legend>
               <div className="jv-swatches">
@@ -248,7 +248,7 @@ export function PhoneSettings(p: Props) {
             <UpdateRow s={p.updates} />
             <Card>
               <Row name="What’s new" now="What changed in each version" onClick={() => go('notes')} />
-              <Row name="What you can say" now="Examples for everything Ultron does" onClick={() => go('help')} />
+              <Row name="What you can say" now="Examples for everything Gast does" onClick={() => go('help')} />
             </Card>
             <Links from={[['problem', 'Report a problem', 'Opens GitHub. Never post your AI keys'], ['privacy', 'Privacy', 'What leaves your phone, and where it goes'], ['star', 'Source code', 'Open source, by Nitish and contributors']]} />
             <h3>Credits</h3>
@@ -366,8 +366,8 @@ function Support({ supporter, onKey, onSupport }: { supporter: Props['supporter'
   const [bad, setBad] = useState(false);
   return (
     <>
-      <p className="jv-hint">Ultron is free and open source. A small tip pays for the time that goes into it.</p>
-      <button className="jv-reset jv-go" onClick={onSupport}>Support Ultron</button>
+      <p className="jv-hint">Gast is free and open source. A small tip pays for the time that goes into it.</p>
+      <button className="jv-reset jv-go" onClick={onSupport}>Support Gast</button>
       {supporter ? (
         <p className="jv-hint">Thank you, {supporter.who}. New features reach you first{supporter.exp < '2090' ? `, until ${supporter.exp}` : ''}.</p>
       ) : (
