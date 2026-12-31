@@ -24,6 +24,7 @@ from ultron.server.comparison import comparison_router
 from ultron.server.connectors_router import create_connectors_router
 from ultron.server.dashboard import dashboard_router
 from ultron.server.digest_routes import create_digest_router
+from ultron.server.gast_bridge_oauth import create_gast_bridge_router
 from ultron.server.research_router import router as research_router
 from ultron.server.routes import router
 from ultron.server.upload_router import router as upload_router
@@ -478,6 +479,9 @@ def create_app(
     app.include_router(dashboard_router)
     app.include_router(comparison_router)
     app.include_router(create_connectors_router())
+    # OAuth endpoints are self-authenticating: Gast Supabase sessions protect
+    # consent, while opaque scoped bridge tokens protect /v1/bridge routes.
+    app.include_router(create_gast_bridge_router())
     app.include_router(create_digest_router())
     app.include_router(upload_router)
     app.include_router(research_router)
