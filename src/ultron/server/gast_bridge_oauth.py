@@ -80,6 +80,13 @@ class _ConnectionAdapter:
 
 def _connect() -> _ConnectionAdapter:
     database_url = os.environ.get("GAST_BRIDGE_DATABASE_URL", "").strip()
+    if not database_url and (
+        os.environ.get("RENDER_SERVICE_ID") or os.environ.get("RENDER_INSTANCE_ID")
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Durable Gast OAuth PostgreSQL storage is required on hosted deployments.",
+        )
     if database_url:
         if not database_url.startswith(("postgres://", "postgresql://")):
             raise RuntimeError("GAST_BRIDGE_DATABASE_URL must be a PostgreSQL connection URL.")
