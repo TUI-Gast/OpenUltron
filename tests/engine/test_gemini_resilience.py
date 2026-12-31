@@ -112,7 +112,10 @@ async def test_stream_retries_gemini_before_yielding_and_uses_configured_fallbac
 
     monkeypatch.setattr(engine, "_stream_google", fail_gemini)
     monkeypatch.setattr(engine, "_stream_openai", openai_stream)
-    monkeypatch.setattr("ultron.engine.cloud.asyncio.sleep", delays.append)
+    async def record_delay(delay: float) -> None:
+        delays.append(delay)
+
+    monkeypatch.setattr("ultron.engine.cloud.asyncio.sleep", record_delay)
 
     tokens = [
         token
