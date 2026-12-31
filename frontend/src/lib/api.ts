@@ -58,6 +58,9 @@ export async function initApiBase(): Promise<void> {
 
 const DESKTOP_API_FALLBACK = 'http://127.0.0.1:8000';
 
+// Hosted Gast uses the Cloudflare gateway; Vercel's static origin is not an API server.
+const BROWSER_API_FALLBACK = 'https://ronja-ai-gateway.qurix-ai.workers.dev';
+
 const getSettingsApiUrl = (): string => {
   try {
     const raw = localStorage.getItem('openjarvis-settings');
@@ -74,7 +77,7 @@ export const getBase = (): string => {
   if (settingsUrl) return settingsUrl;
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
   if (isTauri()) return _tauriApiBase || DESKTOP_API_FALLBACK;
-  return '';
+  return BROWSER_API_FALLBACK;
 };
 
 // Resolve the local server API key (OPENJARVIS_API_KEY). When `ultron serve`

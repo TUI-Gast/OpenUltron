@@ -59,6 +59,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
+        id: '/',
+        start_url: '/',
+        scope: '/',
         name: 'Gast',
         short_name: 'Gast',
         description: 'Your personal AI assistant',

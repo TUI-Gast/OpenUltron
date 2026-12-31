@@ -39,6 +39,8 @@ import {
   type MemoryStats,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
+import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, providerForKeyName, defaultProviderBaseUrl, fetchProviderModels, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -84,7 +86,11 @@ function ApiKeyInput({
   const [error, setError] = useState('');
   const desktopKeyStorage = isTauri();
   const serverToolStorage = !desktopKeyStorage && !!toolName;
-  const canManage = desktopKeyStorage || serverToolStorage;
+  // Supported cloud-provider keys are stored only in this browser session and
+  // are sent directly to the selected provider, never to the Gast backend.
+  const browserProvider = !toolName ? providerForKeyName(keyName) : null;
+  const browserProviderStorage = !desktopKeyStorage && !toolName && !!browserProvider;
+  const canManage = desktopKeyStorage || serverToolStorage || browserProviderStorage;
 
   const refresh = useCallback(async () => {
     if (!canManage) {
@@ -92,6 +98,10 @@ function ApiKeyInput({
       return;
     }
     try {
+      if (browserProviderStorage && browserProvider) {
+        setHasKey(!!readPersonalCloudKey(browserProvider));
+        return;
+      }
       const status = desktopKeyStorage
         ? await getCloudKeyStatus()
         : await fetchToolCredentialStatus(toolName!);
@@ -99,7 +109,7 @@ function ApiKeyInput({
     } catch {
       setHasKey(false);
     }
-  }, [canManage, desktopKeyStorage, keyName, toolName]);
+  }, [canManage, desktopKeyStorage, browserProviderStorage, browserProvider, keyName, toolName]);
 
   useEffect(() => {
     void refresh();
@@ -114,6 +124,8 @@ function ApiKeyInput({
     try {
       if (desktopKeyStorage) {
         await saveCloudKey(keyName, next);
+      } else if (browserProviderStorage && browserProvider) {
+        savePersonalCloudKey(browserProvider, next);
       } else if (toolName) {
         await saveToolCredentials(toolName, { [keyName]: next });
       } else {
@@ -134,6 +146,8 @@ function ApiKeyInput({
     try {
       if (desktopKeyStorage) {
         await saveCloudKey(keyName, '');
+      } else if (browserProviderStorage && browserProvider) {
+        removePersonalCloudKey(browserProvider);
       } else if (toolName) {
         await deleteToolCredential(toolName, keyName);
       } else {
@@ -156,7 +170,7 @@ function ApiKeyInput({
         value={value}
         onChange={e => setValue(e.target.value)}
         onBlur={() => { if (value.trim()) void save(value); }}
-        placeholder={hasKey ? (desktopKeyStorage ? 'Saved in secure storage' : 'Saved by local server') : placeholder}
+        placeholder={hasKey ? (desktopKeyStorage ? 'Saved in secure storage' : browserProviderStorage ? 'Saved for this browser session' : 'Saved by local server') : placeholder}
         disabled={!canManage}
         className="w-48 px-2 py-1 rounded text-xs"
         style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
@@ -181,7 +195,8 @@ function CloudProviderStatus({ label, keyName }: { label: string; keyName: strin
 
   const refresh = useCallback(async () => {
     if (!desktopKeyStorage) {
-      setHasKey(false);
+      const provider = providerForKeyName(keyName);
+      setHasKey(!!provider && !!readPersonalCloudKey(provider));
       return;
     }
     try {
@@ -354,6 +369,58 @@ export function SettingsPage() {
   const [memoryMaxTokens, setMemoryMaxTokens] = useState(() => {
     try { return parseInt(localStorage.getItem('openjarvis-memory-max-tokens') || '2048'); } catch { return 2048; }
   });
+
+  const [connectionMode, setConnectionMode] = useState<InferenceMode>(() => readInferenceConnection()?.mode ?? 'personal-cloud');
+  const [connectionProvider, setConnectionProvider] = useState<PersonalCloudProvider>(() => readInferenceConnection()?.provider ?? 'gemini');
+  const [connectionModel, setConnectionModel] = useState(() => readInferenceConnection()?.model ?? 'gemini-2.5-flash');
+  const [connectionUrl, setConnectionUrl] = useState(() => readInferenceConnection()?.baseUrl ?? defaultProviderBaseUrl(readInferenceConnection()?.provider ?? 'gemini'));
+  const [connectionKey, setConnectionKey] = useState('');
+  const [connectionHasKey, setConnectionHasKey] = useState(() => !!readInferenceConnection()?.provider && !!(readInferenceConnection()?.provider && readPersonalCloudKey(readInferenceConnection()!.provider!)));
+  const [connectionMessage, setConnectionMessage] = useState('');
+  const [connectionModelOptions, setConnectionModelOptions] = useState<string[]>([]);
+  const [loadingConnectionModels, setLoadingConnectionModels] = useState(false);
+  const saveBrowserConnection = () => {
+    try {
+      if (connectionMode === 'personal-cloud') {
+        if (connectionKey.trim()) savePersonalCloudKey(connectionProvider, connectionKey);
+        const existing = readInferenceConnection();
+        const hasKey = !!connectionKey.trim() ||
+          !!readPersonalCloudKey(connectionProvider) ||
+          (!!existing && existing.provider === connectionProvider && connectionHasKey);
+        if (!hasKey) throw new Error('Enter your provider API key for this browser session.');
+        saveInferenceConnection({ mode: 'personal-cloud', provider: connectionProvider, model: connectionModel.trim(), ...(connectionUrl.trim() ? { baseUrl: connectionUrl.trim() } : {}) });
+        setConnectionHasKey(true);
+      } else {
+        saveInferenceConnection({ mode: 'local-ai', provider: 'openai-compatible', model: connectionModel.trim(), baseUrl: connectionUrl.trim() });
+      }
+      setConnectionKey('');
+      setConnectionMessage('Connection saved on this device. Chat will connect directly to your provider/server.');
+    } catch (error) {
+      setConnectionMessage(error instanceof Error ? error.message : 'Could not save connection.');
+    }
+  };
+  const loadConnectionModels = async () => {
+    setLoadingConnectionModels(true);
+    setConnectionMessage('');
+    try {
+      const key = connectionKey.trim() || readPersonalCloudKey(connectionProvider) || '';
+      const models = await fetchProviderModels(connectionProvider, key, connectionUrl);
+      setConnectionModelOptions(models);
+      if (models.length === 0) setConnectionMessage('The provider returned no models. You can still enter a model ID manually.');
+      else setConnectionMessage(`Loaded ${models.length} models. Choose one from the model suggestions.`);
+    } catch (error) {
+      setConnectionMessage(error instanceof Error ? error.message : 'Could not load provider models.');
+    } finally { setLoadingConnectionModels(false); }
+  };
+  const clearBrowserConnection = () => {
+    for (const provider of ['gemini', 'openai', 'anthropic', 'openrouter', 'atlascloud', 'openai-compatible'] as const) {
+      removePersonalCloudKey(provider);
+    }
+    localStorage.removeItem('gast.inference.connection.v1');
+    setConnectionHasKey(false);
+    setConnectionKey('');
+    setConnectionMessage('Browser connection settings cleared.');
+  };
 
   const [srcKind, setSrcKind] = useState<InferenceSource['kind']>('ollama');
   const [customHost, setCustomHost] = useState('http://localhost:1234/v1');
@@ -622,7 +689,94 @@ export function SettingsPage() {
             </SettingRow>
           </Section>
 
-          {/* Inference source */}
+          {!isTauri() && (
+            <Section title="AI connection">
+              <p className="text-xs mb-3" style={{ color: 'var(--color-text-secondary)' }}>
+                Choose one direct connection. Gast does not route your prompts through a shared Gast AI service. Standard chat uses this connection; Deep Research and server-backed tools still require the configured Gast backend.
+              </p>
+              <SettingRow label="Connection mode" description="Personal Cloud uses your provider key; Local AI connects to your own running server.">
+                <select value={connectionMode} onChange={e => { setConnectionMode(e.target.value as InferenceMode); setConnectionMessage(''); }}
+                  className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                  style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                  <option value="personal-cloud">Personal Cloud</option>
+                  <option value="local-ai">Local AI</option>
+                </select>
+              </SettingRow>
+              {connectionMode === 'personal-cloud' ? (
+                <>
+                  <SettingRow label="Provider">
+                    <select value={connectionProvider} onChange={e => { const provider = e.target.value as PersonalCloudProvider; setConnectionProvider(provider); setConnectionKey(''); setConnectionHasKey(!!readPersonalCloudKey(provider)); setConnectionUrl(defaultProviderBaseUrl(provider)); setConnectionModel(({ gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', openrouter: 'openrouter/auto', atlascloud: '', 'openai-compatible': '' } as Record<PersonalCloudProvider, string>)[provider]); setConnectionModelOptions([]); setConnectionMessage(''); }}
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="anthropic">Anthropic Claude</option>
+                      <option value="openrouter">OpenRouter</option>
+                      <option value="atlascloud">Atlas Cloud</option>
+                      <option value="openai-compatible">Custom OpenAI-compatible</option>
+                    </select>
+                  </SettingRow>
+                  <SettingRow label="Model" description="Enter a model ID or load the provider's available models.">
+                    <div className="flex items-center gap-2">
+                      <input list="gast-cloud-model-options" value={connectionModel} onChange={e => setConnectionModel(e.target.value)} placeholder="Choose or enter model ID"
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                        style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                      <datalist id="gast-cloud-model-options">
+                        {connectionModelOptions.map(model => <option key={model} value={model} />)}
+                      </datalist>
+                      <button type="button" onClick={() => void loadConnectionModels()} disabled={loadingConnectionModels}
+                        className="text-xs px-2 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+                        style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                        {loadingConnectionModels ? 'Loading…' : 'Load models'}
+                      </button>
+                    </div>
+                  </SettingRow>
+                  {!['gemini', 'anthropic'].includes(connectionProvider) && (
+                    <SettingRow label="Provider endpoint" description="API base URL ending in /v1. OpenAI and OpenRouter are prefilled; enter Atlas Cloud's endpoint from its provider dashboard.">
+                      <input value={connectionUrl} onChange={e => setConnectionUrl(e.target.value)} placeholder="https://api.example.com/v1"
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                        style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                    </SettingRow>
+                  )}
+                  <SettingRow label="Provider API key" description={connectionHasKey ? 'Key is held for this browser session only.' : 'Key is not sent to Gast servers; it is held in session storage.'}>
+                    <input type="password" autoComplete="off" value={connectionKey} onChange={e => setConnectionKey(e.target.value)} placeholder={connectionHasKey ? 'Key saved for this session' : 'Paste your own API key'}
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  </SettingRow>
+                </>
+              ) : (
+                <>
+                  <SettingRow label="Server URL" description="Example: http://192.168.1.20:1234/v1 — server must allow browser CORS.">
+                    <input value={connectionUrl} onChange={e => setConnectionUrl(e.target.value)} placeholder="http://localhost:1234/v1"
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  </SettingRow>
+                  <SettingRow label="Model" description="Model ID exposed by your local server.">
+                    <input value={connectionModel} onChange={e => setConnectionModel(e.target.value)} placeholder="local-model"
+                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                  </SettingRow>
+                  <p className="text-xs py-2" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Ollama, LM Studio, llama.cpp and other OpenAI-compatible endpoints can work when reachable and configured for browser access. A Chromebook cannot run desktop Ollama without a supported local runtime.
+                  </p>
+                </>
+              )}
+              <div className="flex items-center gap-2 pt-3">
+                <button onClick={saveBrowserConnection} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer"
+                  style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', border: '1px solid var(--color-border)' }}>Save connection</button>
+                <button onClick={clearBrowserConnection} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer"
+                  style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}>Clear</button>
+              </div>
+              {connectionMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{connectionMessage}</p>}
+              <p className="text-[11px] mt-3" style={{ color: 'var(--color-text-tertiary)' }}>
+                Browser session storage is not encrypted and can be exposed by malicious page scripts. Clear keys when finished on shared devices. Provider limits and billing still apply.
+              </p>
+            </Section>
+          )}
+
+          {isTauri() && (
+          <>
+          {/* Desktop inference source */}
           <Section title="Inference source">
             <SettingRow label="Source" description="Where the app runs models. Applies after restart.">
               <select
@@ -673,6 +827,8 @@ export function SettingsPage() {
               </button>
             </SettingRow>
           </Section>
+          </>
+          )}
 
           {/* Models */}
           <Section title="Models">
@@ -698,6 +854,8 @@ export function SettingsPage() {
               </div>
             </SettingRow>
           </Section>
+
+          {isTauri() && <SupabaseAccountPanel />}
 
           {/* API Keys */}
           <Section title="API Keys">

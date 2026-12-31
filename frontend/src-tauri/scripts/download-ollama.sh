@@ -51,7 +51,9 @@ else
             esac
             ;;
         *)
-            echo "Unsupported OS: $OS"; exit 1 ;;
+            echo "Unsupported OS: $OS"
+            exit 1
+            ;;
     esac
 fi
 
@@ -63,7 +65,7 @@ case "$TARGET" in
     *windows*) SUFFIX=".exe" ;;
 esac
 OUT_FILE="$BINARIES_DIR/ollama-${TARGET}${SUFFIX}"
-RUNTIME_DIR="$BINARIES_DIR/ollama-runtime-${TARGET}"
+RUNTIME_DIR="$BINARIES_DIR/ollama-runtime-$TARGET"
 
 # ARM64 inference also needs the archive's DLLs and lib/ollama runners.
 if [ -f "$OUT_FILE" ] && { [ "$TARGET" != "aarch64-pc-windows-msvc" ] || [ -d "$RUNTIME_DIR/lib/ollama" ]; }; then
@@ -106,7 +108,13 @@ OLLAMA_TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$OLLAMA_TMP_DIR"' EXIT
 
 echo "Downloading: $ASSET_URL"
-ARCHIVE_FILE="$OLLAMA_TMP_DIR/ollama-archive"
+# Keep the real archive extension: PowerShell Expand-Archive on Windows
+# rejects ZIP files whose temporary filename does not end in .zip.
+case "$ARCHIVE_TYPE" in
+    zip) ARCHIVE_FILE="$OLLAMA_TMP_DIR/ollama-archive.zip" ;;
+    tgz) ARCHIVE_FILE="$OLLAMA_TMP_DIR/ollama-archive.tgz" ;;
+    zst) ARCHIVE_FILE="$OLLAMA_TMP_DIR/ollama-archive.tar.zst" ;;
+esac
 curl -fSL --progress-bar "$ASSET_URL" -o "$ARCHIVE_FILE"
 
 echo "Extracting..."
@@ -124,7 +132,19 @@ case "$ARCHIVE_TYPE" in
         fi
         ;;
     zip)
-        unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        # Git for Windows runners do not always include unzip. Prefer the
+        # Windows-native archive extractor when running under Git Bash.
+        if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OS:-}" == Windows_NT ]]; then
+            if ! command -v powershell.exe >/dev/null 2>&1 || ! command -v cygpath >/dev/null 2>&1; then
+                echo "PowerShell and cygpath are required to extract ZIP archives on Windows."
+                exit 1
+            fi
+            ARCHIVE_WIN="$(cygpath -w "$ARCHIVE_FILE")"
+            DEST_WIN="$(cygpath -w "$OLLAMA_TMP_DIR")"
+            powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '$ARCHIVE_WIN' -DestinationPath '$DEST_WIN' -Force"
+        else
+            unzip -q "$ARCHIVE_FILE" -d "$OLLAMA_TMP_DIR"
+        fi
         ;;
 esac
 
@@ -156,13 +176,12 @@ if [ "$TARGET" = "aarch64-pc-windows-msvc" ]; then
         echo "Windows Ollama archive is missing its lib/ollama inference runtime"
         exit 1
     fi
-    # Preserve the release layout beside the renamed sidecar. The release
-    # config maps this directory beside the installed ollama.exe.
+    # Preserve the release layout beside the renamed sidecar. The release config maps this directory beside the installed ollama.exe.
     rm -rf "$RUNTIME_DIR"
     mkdir -p "$RUNTIME_DIR"
     for resource in "$OLLAMA_TMP_DIR"/*; do
         case "$(basename "$resource")" in
-            ollama.exe|ollama-archive) continue ;;
+            ollama.exe|ollama-archive*) continue ;;
         esac
         cp -R "$resource" "$RUNTIME_DIR/"
     done
@@ -170,7 +189,6 @@ fi
 
 cp "$OLLAMA_BIN" "$OUT_FILE"
 chmod +x "$OUT_FILE"
-
 echo "Saved to: $OUT_FILE"
 ls -lh "$OUT_FILE"
 echo "Done."

@@ -12,6 +12,7 @@ import { OptInModal } from './components/OptInModal';
 import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
+import { InstallAppButton } from './components/InstallAppButton';
 
 // Loaded when first opened. UltronPage isn't: it is the window people start in, and the phone app.
 const ChatPage = lazyPage(() => import('./pages/ChatPage').then((m) => m.ChatPage));
@@ -195,6 +196,7 @@ export default function App() {
   return (
     <>
       <UpdateChecker />
+      <InstallAppButton />
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<ChatPage />} />
