@@ -16,10 +16,19 @@ _PROTOCOL_VERSIONS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 _SERVER_VERSION = "1.0.0"
 
 
-def _rpc_error(request_id: Any, code: int, message: str) -> JSONResponse:
+def _response_headers(request: Request, *, protocol_version: str | None = None) -> dict[str, str]:
+    version = protocol_version or request.headers.get("mcp-protocol-version", "")
+    headers = {"Cache-Control": "no-store"}
+    if version in _PROTOCOL_VERSIONS:
+        headers["Mcp-Protocol-Version"] = version
+    return headers
+
+
+def _rpc_error(request_id: Any, code: int, message: str, request: Request | None = None) -> JSONResponse:
+    headers = _response_headers(request) if request is not None else {"Cache-Control": "no-store"}
     return JSONResponse(
         {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}},
-        headers={"Cache-Control": "no-store"},
+        headers=headers,
     )
 
 
@@ -89,7 +98,7 @@ def _tools() -> list[dict[str, Any]]:
                 "readOnlyHint": True,
                 "destructiveHint": False,
                 "idempotentHint": False,
-                "openWorldHint": False,
+                "openWorldHint": True,
             },
         }
     ]
@@ -147,23 +156,21 @@ def create_gast_mcp_router() -> APIRouter:
     @router.post("/mcp")
     async def mcp_endpoint(request: Request):
         accept = request.headers.get("accept", "")
-        if accept and "*/*" not in accept and not any(
-            item in accept for item in ("application/json", "text/event-stream")
-        ):
+        if accept and "*/*" not in accept and "application/json" not in accept:
             return Response(status_code=406)
 
         try:
             payload = await request.json()
         except Exception:
-            return _rpc_error(None, -32700, "Parse error")
+            return _rpc_error(None, -32700, "Parse error", request)
         if not isinstance(payload, dict):
-            return _rpc_error(None, -32600, "Invalid Request")
+            return _rpc_error(None, -32600, "Invalid Request", request)
 
         request_id = payload.get("id")
         method = payload.get("method")
         params = payload.get("params") or {}
         if not isinstance(method, str) or not isinstance(params, dict):
-            return _rpc_error(request_id, -32600, "Invalid Request")
+            return _rpc_error(request_id, -32600, "Invalid Request", request)
 
         # JSON-RPC notifications do not receive a response body.
         if method.startswith("notifications/"):
@@ -190,13 +197,13 @@ def create_gast_mcp_router() -> APIRouter:
                         ),
                     },
                 },
-                headers={"Mcp-Protocol-Version": protocol_version, "Cache-Control": "no-store"},
+                headers=_response_headers(request, protocol_version=protocol_version),
             )
 
         if method == "ping":
             return JSONResponse(
                 {"jsonrpc": "2.0", "id": request_id, "result": {}},
-                headers={"Cache-Control": "no-store"},
+                headers=_response_headers(request),
             )
 
         if method == "tools/list":
@@ -210,13 +217,13 @@ def create_gast_mcp_router() -> APIRouter:
             name = params.get("name")
             arguments = params.get("arguments") or {}
             if name != "ask_gast":
-                return _rpc_error(request_id, -32601, "Unknown Gast tool")
+                return _rpc_error(request_id, -32601, "Unknown Gast tool", request)
             if not isinstance(arguments, dict):
-                return _rpc_error(request_id, -32602, "Tool arguments must be an object")
+                return _rpc_error(request_id, -32602, "Tool arguments must be an object", request)
             try:
                 result = await _ask_gast(request, arguments)
             except ValueError as exc:
-                return _rpc_error(request_id, -32602, str(exc))
+                return _rpc_error(request_id, -32602, str(exc), request)
             except HTTPException as exc:
                 return JSONResponse(
                     {
@@ -260,7 +267,7 @@ def create_gast_mcp_router() -> APIRouter:
                 headers={"Cache-Control": "no-store"},
             )
 
-        return _rpc_error(request_id, -32601, "Method not found")
+        return _rpc_error(request_id, -32601, "Method not found", request)
 
     @router.get("/mcp")
     async def mcp_get_not_supported():
