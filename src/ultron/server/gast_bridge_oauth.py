@@ -88,7 +88,7 @@ def _connect() -> _ConnectionAdapter:
             from psycopg.rows import dict_row
         except ImportError as exc:
             raise RuntimeError("PostgreSQL bridge storage requires the server extra with psycopg.") from exc
-        connection = psycopg.connect(database_url, row_factory=dict_row, connect_timeout=8)
+        connection = psycopg.connect(database_url, row_factory=dict_row, connect_timeout=8, sslmode="require")
         # Keep bridge data isolated from the application's public tables.
         connection.execute("SET search_path TO gast_bridge")
         statements = (
@@ -321,7 +321,12 @@ def create_gast_bridge_router() -> APIRouter:
         code_challenge: str = "",
         code_challenge_method: str = "S256",
     ):
-        if response_type != "code" or code_challenge_method != "S256" or not code_challenge:
+        import re
+        if (
+            response_type != "code"
+            or code_challenge_method != "S256"
+            or not re.fullmatch(r"[A-Za-z0-9_-]{43}", code_challenge)
+        ):
             raise HTTPException(status_code=400, detail="Authorization Code with PKCE S256 is required.")
         if len(state) < 16 or len(state) > 512:
             raise HTTPException(status_code=400, detail="A high-entropy OAuth state value is required.")
