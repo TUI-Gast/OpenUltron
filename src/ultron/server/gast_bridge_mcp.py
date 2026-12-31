@@ -209,7 +209,7 @@ def create_gast_mcp_router() -> APIRouter:
         if method == "tools/list":
             return JSONResponse(
                 {"jsonrpc": "2.0", "id": request_id, "result": {"tools": _tools()}},
-                headers={"Cache-Control": "no-store"},
+                headers=_response_headers(request),
             )
 
         if method == "tools/call":
@@ -234,7 +234,7 @@ def create_gast_mcp_router() -> APIRouter:
                             "isError": True,
                         },
                     },
-                    headers={"Cache-Control": "no-store"},
+                    headers=_response_headers(request),
                 )
             except Exception:
                 return JSONResponse(
@@ -248,7 +248,7 @@ def create_gast_mcp_router() -> APIRouter:
                             "isError": True,
                         },
                     },
-                    headers={"Cache-Control": "no-store"},
+                    headers=_response_headers(request),
                 )
             return JSONResponse(
                 {
@@ -264,7 +264,7 @@ def create_gast_mcp_router() -> APIRouter:
                         "isError": False,
                     },
                 },
-                headers={"Cache-Control": "no-store"},
+                headers=_response_headers(request),
             )
 
         return _rpc_error(request_id, -32601, "Method not found", request)
