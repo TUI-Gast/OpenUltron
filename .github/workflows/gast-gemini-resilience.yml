@@ -1,0 +1,42 @@
+name: Gast Gemini Resilience Tests
+
+on:
+  push:
+    branches:
+      - verify/gast-gemini-resilience-ci
+    paths:
+      - "src/ultron/engine/cloud.py"
+      - "tests/engine/test_gemini_resilience.py"
+      - ".github/workflows/gast-gemini-resilience.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/ultron/engine/cloud.py"
+      - "tests/engine/test_gemini_resilience.py"
+      - ".github/workflows/gast-gemini-resilience.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gast-gemini-resilience-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - name: Install project dependencies
+        run: uv sync --extra dev --extra inference-cloud
+      - name: Check Python imports and undefined names
+        run: uv run ruff check --select F src/ultron/engine/cloud.py tests/engine/test_gemini_resilience.py
+      - name: Run Gemini resilience regression tests
+        run: uv run pytest tests/engine/test_gemini_resilience.py -q --tb=short
