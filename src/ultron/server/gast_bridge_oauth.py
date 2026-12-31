@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
-_ALLOWED_SCOPES = {"gast:chat", "gast:tools:read", "gast:tools:execute", "gast:account:read"}
+_ALLOWED_SCOPES = {"gast:chat", "gast:account:read"}
 _ACCESS_TTL = 3600
 _REFRESH_TTL = 60 * 60 * 24 * 30
 _CODE_TTL = 300
@@ -466,16 +466,6 @@ def create_gast_bridge_router() -> APIRouter:
         except Exception as exc:
             logger.exception("Gast bridge chat request failed")
             raise HTTPException(status_code=503, detail="Gast could not complete the request right now.") from exc
-
-    @router.get("/v1/bridge/tools")
-    async def tools(request: Request):
-        _token_record(_bearer(request), "gast:tools:read")
-        return {"tools": []}
-
-    @router.post("/v1/bridge/tools/{tool_name}/invoke")
-    async def invoke_tool(tool_name: str, request: Request):
-        _token_record(_bearer(request), "gast:tools:execute")
-        raise HTTPException(status_code=404, detail="This Gast tool is not exposed through the bridge.")
 
     @router.get("/v1/bridge/connections/current")
     async def current_connection(request: Request):
