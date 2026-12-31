@@ -1,11 +1,12 @@
-name: Ultrone preview CORS preflight
+name: Gast preview CORS preflight
 
 on:
   push:
     branches:
-      - rename-ultrone-branding
+      - feat/gast-universal-device-control
     paths:
       - ".github/workflows/ultrone-cors-preflight.yml"
+      - "frontend/src/lib/api.ts"
   workflow_dispatch:
 
 permissions:
@@ -15,12 +16,12 @@ jobs:
   cors-preflight:
     runs-on: ubuntu-latest
     steps:
-      - name: Send browser-equivalent OPTIONS preflight to preview Worker
+      - name: Send browser-equivalent OPTIONS preflight to Gast preview gateway
         shell: bash
         run: |
           set -euo pipefail
-          origin="https://ultrone-bio7smgsa-tui-gast.vercel.app"
-          url="https://25d56781-ronja-ai-gateway.qurix-ai.workers.dev/v1/chat/completions"
+          origin="https://ultrone-git-feat-gast-universal-device-control-tui-gast.vercel.app"
+          url="https://ronja-ai-gateway.qurix-ai.workers.dev/v1/chat/completions"
           headers="$(mktemp)"
           body="$(mktemp)"
           status="$(curl --silent --show-error --request OPTIONS "$url" \
@@ -42,4 +43,4 @@ jobs:
           for h in content-type authorization x-ultron-owner x-ultron-phone; do
             echo "$allow_headers" | grep -q "$h"
           done
-          echo "PASS: preview origin, POST method, and all requested headers are allowed."
+          echo "PASS: Gast preview origin, POST method, and all requested headers are allowed."
