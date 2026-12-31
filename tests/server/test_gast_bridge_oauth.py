@@ -78,21 +78,20 @@ def test_metadata_and_dynamic_registration(client):
     assert metadata.status_code == 200
     assert "S256" in metadata.json()["code_challenge_methods_supported"]
     assert metadata.json()["token_endpoint"].endswith("/oauth/token")
+    assert metadata.json()["token_endpoint_auth_methods_supported"] == ["none"]
 
-    rejected = client.post(
+    valid = client.post(
         "/oauth/register",
-        json={"redirect_uris": ["https://attacker.example/callback"]},
+        json={"redirect_uris": ["https://chatgpt.com/aip/g-123/oauth/callback"]},
     )
-    # A valid HTTPS redirect may be registered; registration itself does not
-    # grant account access. The security boundary is exact redirect matching.
-    assert rejected.status_code == 200
+    assert valid.status_code == 200
+    assert valid.json()["token_endpoint_auth_method"] == "none"
 
-    bad = client.post(
+    invalid = client.post(
         "/oauth/register",
-        json={"redirect_uris": ["https://trusted.example.evil.test/callback"]},
+        json={"redirect_uris": ["ftp://chatgpt.com/callback"]},
     )
-    assert bad.status_code == 200
-
+    assert invalid.status_code == 400
 
 def test_rejects_unregistered_redirect_and_missing_pkce(client):
     client_id = _register(client)
