@@ -1467,8 +1467,8 @@ class CloudEngine(InferenceEngine):
             attempts.append(("Anthropic", self._stream_anthropic, "claude-haiku-4-5"))
 
         for provider, stream_fn, fallback_model in attempts:
+            emitted = False
             try:
-                first_token = True
                 async for token in stream_fn(
                     messages,
                     model=fallback_model,
@@ -1476,16 +1476,18 @@ class CloudEngine(InferenceEngine):
                     max_tokens=max_tokens,
                     **kwargs,
                 ):
-                    if first_token:
+                    if not emitted:
                         logger.warning(
                             "Gemini unavailable; Gast used configured %s streaming fallback",
                             provider,
                         )
-                        first_token = False
+                        emitted = True
                     yield token
-                if not first_token:
+                if emitted:
                     return
             except Exception:
+                if emitted:
+                    raise
                 logger.warning(
                     "Configured %s streaming fallback was unavailable; trying next provider",
                     provider,
