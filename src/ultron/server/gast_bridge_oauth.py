@@ -89,6 +89,8 @@ def _connect() -> _ConnectionAdapter:
         except ImportError as exc:
             raise RuntimeError("PostgreSQL bridge storage requires the server extra with psycopg.") from exc
         connection = psycopg.connect(database_url, row_factory=dict_row, connect_timeout=8)
+        # Keep bridge data isolated from the application's public tables.
+        connection.execute("SET search_path TO gast_bridge")
         statements = (
             """CREATE TABLE IF NOT EXISTS oauth_clients (
                 client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL,
