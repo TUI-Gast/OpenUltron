@@ -48,47 +48,95 @@ def _db_path() -> Path:
     return path
 
 
-def _connect() -> sqlite3.Connection:
-    path = _db_path()
+class _ConnectionAdapter:
+    """Small SQLite/Postgres compatibility layer for the bridge token store."""
+
+    def __init__(self, connection: Any, *, postgres: bool) -> None:
+        self.connection = connection
+        self.postgres = postgres
+
+    def execute(self, statement: str, params: tuple = ()):
+        if self.postgres:
+            if statement == "BEGIN IMMEDIATE":
+                statement = "BEGIN"
+            statement = statement.replace("?", "%s")
+            if (
+                statement.startswith("SELECT * FROM oauth_requests")
+                or statement.startswith("SELECT * FROM oauth_codes")
+                or "FROM oauth_tokens WHERE token_hash=%s AND token_type='refresh'" in statement
+            ):
+                statement += " FOR UPDATE"
+        return self.connection.execute(statement, params)
+
+    def commit(self) -> None:
+        self.connection.commit()
+
+    def rollback(self) -> None:
+        self.connection.rollback()
+
+    def close(self) -> None:
+        self.connection.close()
+
+
+def _connect() -> _ConnectionAdapter:
+    database_url = os.environ.get("GAST_BRIDGE_DATABASE_URL", "").strip()
+    if database_url:
+        if not database_url.startswith(("postgres://", "postgresql://")):
+            raise RuntimeError("GAST_BRIDGE_DATABASE_URL must be a PostgreSQL connection URL.")
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError as exc:
+            raise RuntimeError("PostgreSQL bridge storage requires the server extra with psycopg.") from exc
+        connection = psycopg.connect(database_url, row_factory=dict_row, connect_timeout=8)
+        statements = (
+            """CREATE TABLE IF NOT EXISTS oauth_clients (
+                client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL,
+                redirect_uris TEXT NOT NULL, created_at BIGINT NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS oauth_requests (
+                transaction_id TEXT PRIMARY KEY, client_id TEXT NOT NULL,
+                redirect_uri TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL,
+                code_challenge TEXT NOT NULL, created_at BIGINT NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS oauth_codes (
+                code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL,
+                redirect_uri TEXT NOT NULL, scope TEXT NOT NULL, code_challenge TEXT NOT NULL,
+                expires_at BIGINT NOT NULL, consumed INTEGER NOT NULL DEFAULT 0)""",
+            """CREATE TABLE IF NOT EXISTS oauth_tokens (
+                token_hash TEXT PRIMARY KEY, token_type TEXT NOT NULL, client_id TEXT NOT NULL,
+                user_id TEXT NOT NULL, scope TEXT NOT NULL, expires_at BIGINT NOT NULL,
+                revoked INTEGER NOT NULL DEFAULT 0, parent_hash TEXT)""",
+        )
+        for statement in statements:
+            connection.execute(statement)
+        connection.commit()
+        return _ConnectionAdapter(connection, postgres=True)
+
+    home = Path(os.environ.get("OPENJARVIS_HOME", Path.home() / ".openjarvis"))
+    home.mkdir(parents=True, exist_ok=True)
+    path = home / "gast-oauth.sqlite3"
     db = sqlite3.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(
         """
         CREATE TABLE IF NOT EXISTS oauth_clients (
-            client_id TEXT PRIMARY KEY,
-            client_name TEXT NOT NULL,
-            redirect_uris TEXT NOT NULL,
-            created_at INTEGER NOT NULL
+            client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL,
+            redirect_uris TEXT NOT NULL, created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS oauth_requests (
-            transaction_id TEXT PRIMARY KEY,
-            client_id TEXT NOT NULL,
-            redirect_uri TEXT NOT NULL,
-            scope TEXT NOT NULL,
-            state TEXT NOT NULL,
-            code_challenge TEXT NOT NULL,
-            created_at INTEGER NOT NULL
+            transaction_id TEXT PRIMARY KEY, client_id TEXT NOT NULL,
+            redirect_uri TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL,
+            code_challenge TEXT NOT NULL, created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS oauth_codes (
-            code_hash TEXT PRIMARY KEY,
-            client_id TEXT NOT NULL,
-            user_id TEXT NOT NULL,
-            redirect_uri TEXT NOT NULL,
-            scope TEXT NOT NULL,
-            code_challenge TEXT NOT NULL,
-            expires_at INTEGER NOT NULL,
-            consumed INTEGER NOT NULL DEFAULT 0
+            code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            redirect_uri TEXT NOT NULL, scope TEXT NOT NULL, code_challenge TEXT NOT NULL,
+            expires_at INTEGER NOT NULL, consumed INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS oauth_tokens (
-            token_hash TEXT PRIMARY KEY,
-            token_type TEXT NOT NULL,
-            client_id TEXT NOT NULL,
-            user_id TEXT NOT NULL,
-            scope TEXT NOT NULL,
-            expires_at INTEGER NOT NULL,
-            revoked INTEGER NOT NULL DEFAULT 0,
-            parent_hash TEXT
+            token_hash TEXT PRIMARY KEY, token_type TEXT NOT NULL, client_id TEXT NOT NULL,
+            user_id TEXT NOT NULL, scope TEXT NOT NULL, expires_at INTEGER NOT NULL,
+            revoked INTEGER NOT NULL DEFAULT 0, parent_hash TEXT
         );
         """
     )
@@ -96,8 +144,7 @@ def _connect() -> sqlite3.Connection:
         os.chmod(path, 0o600)
     except OSError:
         pass
-    return db
-
+    return _ConnectionAdapter(db, postgres=False)
 
 
 @contextmanager
