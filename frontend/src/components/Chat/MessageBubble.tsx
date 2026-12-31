@@ -14,10 +14,12 @@ import { XRayFooter } from './XRayFooter';
 import { SpeakMessageButton } from './SpeakMessageButton';
 import type { ChatMessage } from '../../types';
 import { stripThinkTags } from '../../lib/message-text';
+import { ConversationLearningActions } from './ConversationLearningActions';
 
 interface Props {
   message: ChatMessage;
   isLive?: boolean;
+  previousUserPrompt?: string;
 }
 
 function getTextContent(node: any): string {
@@ -109,7 +111,7 @@ function CopyMessageButton({ content }: { content: string }) {
   );
 }
 
-export function MessageBubble({ message, isLive = false }: Props) {
+export function MessageBubble({ message, isLive = false, previousUserPrompt = '' }: Props) {
   const isUser = message.role === 'user';
 
   const cleanContent = useMemo(() => stripThinkTags(message.content), [message.content]);
@@ -195,6 +197,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
         {!isUser && !isLive && (
           <SpeakMessageButton messageId={message.id} content={cleanContent} />
         )}
+        {!isLive && previousUserPrompt && <ConversationLearningActions message={message} prompt={previousUserPrompt} />}
       </div>
       <XRayFooter
         usage={message.usage}

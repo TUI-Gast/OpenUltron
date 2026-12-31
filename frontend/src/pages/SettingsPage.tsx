@@ -40,6 +40,7 @@ import {
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 import { SupabaseAccountPanel } from '../components/SupabaseAccountPanel';
+import { AdaptiveBrainPanel } from '../components/AdaptiveBrainPanel';
 import { readInferenceConnection, readPersonalCloudKey, saveInferenceConnection, savePersonalCloudKey, removePersonalCloudKey, providerForKeyName, defaultProviderBaseUrl, fetchProviderModels, type InferenceMode, type PersonalCloudProvider } from '../lib/inference-providers';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
@@ -829,6 +830,8 @@ export function SettingsPage() {
           </Section>
           </>
           )}
+
+          <AdaptiveBrainPanel />
 
           {/* Models */}
           <Section title="Models">

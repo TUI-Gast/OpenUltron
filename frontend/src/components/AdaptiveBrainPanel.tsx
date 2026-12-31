@@ -1,0 +1,193 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Download, Trash2 } from 'lucide-react';
+import {
+  approveTrainingCandidate,
+  clearTrainingCandidates,
+  deleteTrainingCandidate,
+  detectRuntimeCapabilities,
+  exportApprovedTrainingExamples,
+  readAdaptiveLearningPreferences,
+  readTrainingCandidates,
+  recommendLocalModel,
+  saveAdaptiveLearningPreferences,
+  updateTrainingCandidate,
+  type AdaptiveLearningPreferences,
+  type TrainingCandidate,
+} from '../lib/adaptive-brain';
+
+function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label}
+      onClick={() => onChange(!checked)} disabled={disabled}
+      className="relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0"
+      style={{ background: checked ? 'var(--color-accent)' : 'var(--color-bg-tertiary)' }}>
+      <span className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+        style={{ transform: checked ? 'translateX(20px)' : 'translateX(0)' }} />
+    </button>
+  );
+}
+
+export function AdaptiveBrainPanel() {
+  const [preferences, setPreferences] = useState<AdaptiveLearningPreferences>(() => readAdaptiveLearningPreferences());
+  const [candidates, setCandidates] = useState<TrainingCandidate[]>(() => readTrainingCandidates());
+  const [editing, setEditing] = useState<Record<string, { prompt: string; answer: string }>>({});
+  const [notice, setNotice] = useState('');
+  const capabilities = useMemo(() => detectRuntimeCapabilities(), []);
+  const recommendation = useMemo(() => recommendLocalModel(capabilities), [capabilities]);
+
+  const refresh = () => setCandidates(readTrainingCandidates());
+
+  const updatePreferences = (next: AdaptiveLearningPreferences) => {
+    try {
+      saveAdaptiveLearningPreferences(next);
+      setPreferences(readAdaptiveLearningPreferences());
+      refresh();
+      setNotice(next.enabled ? 'Learning preferences saved on this device.' : 'Learning disabled; saved training candidates were cleared.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not save learning preferences.');
+    }
+  };
+
+  const exportApproved = () => {
+    const data = exportApprovedTrainingExamples();
+    if (!data) {
+      setNotice('There are no approved examples to export yet.');
+      return;
+    }
+    const blob = new Blob([data + '\\n'], { type: 'application/x-ndjson' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'gast-approved-training-data.jsonl';
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setNotice('Exported approved examples only.');
+  };
+
+  const saveEdit = (candidate: TrainingCandidate) => {
+    const value = editing[candidate.id];
+    if (!value) return;
+    updateTrainingCandidate(candidate.id, value);
+    setEditing((current) => { const next = { ...current }; delete next[candidate.id]; return next; });
+    refresh();
+    setNotice('Edited example saved. It must be approved again.');
+  };
+
+  const approve = (candidate: TrainingCandidate) => {
+    if (!approveTrainingCandidate(candidate.id)) {
+      setNotice('This example could not be approved. Check for private details or empty text.');
+      return;
+    }
+    refresh();
+    setNotice('Example approved for a future training export.');
+  };
+
+  return (
+    <section className="rounded-xl p-5 space-y-4"
+      style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
+      <div>
+        <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Gast Adaptive Brain</h3>
+        <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+          Gast can prepare learning examples from conversations only when you enable both switches and explicitly rate or correct a reply.
+        </p>
+      </div>
+      <div className="flex items-center justify-between gap-4 py-2" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
+        <div>
+          <div className="text-sm" style={{ color: 'var(--color-text)' }}>Conversation learning</div>
+          <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Allow this device to create review candidates from replies you mark helpful or correct.</div>
+        </div>
+        <Toggle checked={preferences.enabled} label="Conversation learning"
+          onChange={(enabled) => updatePreferences({ enabled, allowTraining: enabled && preferences.allowTraining })} />
+      </div>
+      <div className="flex items-center justify-between gap-4 py-2" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
+        <div>
+          <div className="text-sm" style={{ color: 'var(--color-text)' }}>Allow fine-tuning use</div>
+          <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Separately consent to using examples you approve in a future fine-tuning dataset.</div>
+        </div>
+        <Toggle checked={preferences.allowTraining} label="Allow fine-tuning use" disabled={!preferences.enabled}
+          onChange={(allowTraining) => updatePreferences({ ...preferences, allowTraining })} />
+      </div>
+      <div className="rounded-lg p-3 text-xs" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>
+        Privacy: examples stay in this browser/device's local storage. They are not uploaded or shared. Browser storage is not encrypted. Turning off either consent clears the saved candidate queue. This is a first-pass privacy filter, not guaranteed anonymization.
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-sm" style={{ color: 'var(--color-text)' }}>Hardware recommendation</div>
+          <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+            {recommendation.label} · {capabilities.runtime} · {capabilities.webGpuAvailable ? 'WebGPU available' : 'WebGPU unavailable or unreported'}
+          </div>
+          <div className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>
+            Recommendation only. Gast will not download or switch models automatically; actual model loading must be probed first.
+          </div>
+        </div>
+        <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}>
+          {candidates.length} review item{candidates.length === 1 ? '' : 's'}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={exportApproved}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+          style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
+          <Download size={14} /> Export approved JSONL
+        </button>
+        <button type="button" onClick={() => {
+          clearTrainingCandidates();
+          refresh();
+          setEditing({});
+          setNotice('All saved training examples were deleted from this device.');
+        }} disabled={candidates.length === 0}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer disabled:opacity-50"
+          style={{ border: '1px solid var(--color-border)', color: 'var(--color-error)' }}>
+          <Trash2 size={14} /> Delete all examples
+        </button>
+      </div>
+      {candidates.length > 0 && (
+        <div className="space-y-3">
+          {candidates.map((candidate) => {
+            const value = editing[candidate.id] || { prompt: candidate.prompt, answer: candidate.answer };
+            const isEditing = !!editing[candidate.id];
+            return (
+              <article key={candidate.id} className="rounded-lg p-3 space-y-2"
+                style={{ border: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                    {candidate.reason === 'user-correction' ? 'Your correction' : 'Marked helpful'} · {candidate.sourceModelId}
+                  </span>
+                  <span className="text-[11px]" style={{ color: candidate.approved ? 'var(--color-success)' : 'var(--color-text-secondary)' }}>
+                    {candidate.approved ? 'Approved' : 'Needs review'}
+                  </span>
+                </div>
+                <label className="block text-xs" style={{ color: 'var(--color-text-secondary)' }}>Question
+                  <textarea value={value.prompt} onChange={(e) => setEditing((current) => ({ ...current, [candidate.id]: { ...value, prompt: e.target.value } }))}
+                    readOnly={!isEditing} rows={2} className="block w-full mt-1 p-2 rounded text-xs"
+                    style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                </label>
+                <label className="block text-xs" style={{ color: 'var(--color-text-secondary)' }}>Training answer
+                  <textarea value={value.answer} onChange={(e) => setEditing((current) => ({ ...current, [candidate.id]: { ...value, answer: e.target.value } }))}
+                    readOnly={!isEditing} rows={3} className="block w-full mt-1 p-2 rounded text-xs"
+                    style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {isEditing ? (
+                    <button type="button" onClick={() => saveEdit(candidate)} className="text-xs px-2 py-1 rounded cursor-pointer"
+                      style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Save edit</button>
+                  ) : (
+                    <button type="button" onClick={() => setEditing((current) => ({ ...current, [candidate.id]: { prompt: candidate.prompt, answer: candidate.answer } }))}
+                      className="text-xs px-2 py-1 rounded cursor-pointer" style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>Edit</button>
+                  )}
+                  {!candidate.approved && !isEditing && (
+                    <button type="button" onClick={() => approve(candidate)} className="text-xs px-2 py-1 rounded cursor-pointer"
+                      style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Approve for training</button>
+                  )}
+                  <button type="button" onClick={() => { deleteTrainingCandidate(candidate.id); refresh(); }}
+                    className="text-xs px-2 py-1 rounded cursor-pointer" style={{ color: 'var(--color-error)' }}>Delete</button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {notice && <p role="status" className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>{notice}</p>}
+    </section>
+  );
+}
