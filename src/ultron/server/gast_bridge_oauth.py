@@ -204,6 +204,9 @@ def _consent_html(transaction_id: str, client_name: str, scopes: list[str]) -> s
     config = json.dumps({"url": supabase_url, "anon": anon}).replace("<", "\\u003c")
     tx = json.dumps(transaction_id)
     nonce = secrets.token_urlsafe(18)
+    from urllib.parse import urlparse
+    parsed_supabase = urlparse(supabase_url)
+    supabase_origin = f"{parsed_supabase.scheme}://{parsed_supabase.netloc}"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Connect ChatGPT to Gast</title><style>
@@ -221,7 +224,7 @@ button{{background:#5267e8;border:0;font-weight:700;cursor:pointer}}button.secon
 <section id="consent" hidden><p>Your Gast account is signed in. Review the permissions above before approving.</p>
 <button id="approve">Approve connection</button><button class="secondary" id="deny">Cancel</button></section>
 <p id="status" role="status"></p></main>
-<script type="module">
+<script type="module" nonce="{nonce}">
 import {{ createClient }} from "https://esm.sh/@supabase/supabase-js@2";
 const cfg={config}; const tx={tx}; const supabase=createClient(cfg.url,cfg.anon);
 const status=document.getElementById("status");
@@ -286,7 +289,7 @@ def create_gast_bridge_router() -> APIRouter:
                 (transaction_id, client_id, redirect_uri, " ".join(requested), state, code_challenge, int(time.time())),
             )
         page = _consent_html(transaction_id, client["client_name"], requested)
-        return HTMLResponse(page, headers={"Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; script-src 'self' https://esm.sh; connect-src 'self' https://*.supabase.co https://*.supabase.in; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"} )
+        return HTMLResponse(page, headers={"Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; script-src 'self' 'nonce-{nonce}' https://esm.sh; connect-src 'self' {html.escape(supabase_origin)}; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"} )
 
     @router.post("/oauth/approve")
     async def approve(payload: ApprovalRequest, request: Request):
