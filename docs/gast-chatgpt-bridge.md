@@ -73,12 +73,10 @@ PostgreSQL connection is configured and the database health check succeeds.
 | `GET /.well-known/oauth-protected-resource` | Protected-resource metadata |
 | `GET /v1/bridge/capabilities` | Discover the authorized bridge capability |
 | `POST /v1/bridge/chat` | Send a message to Gast |
-| `GET /v1/bridge/tools` | List exposed tools (currently empty by default) |
-| `POST /v1/bridge/tools/{tool_name}/invoke` | Invoke an explicitly exposed tool (none are enabled yet) |
 | `GET /v1/bridge/connections/current` | Read current account and granted scopes |
 
-Supported scopes: `gast:chat`, `gast:tools:read`, `gast:tools:execute`,
-and `gast:account:read`.
+Supported scopes: `gast:chat` and `gast:account:read`. Tool scopes are deliberately
+not issued until a separately reviewed tool-execution surface is implemented.
 
 ## Verification status
 
