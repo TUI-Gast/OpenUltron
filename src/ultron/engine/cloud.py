@@ -1379,6 +1379,22 @@ class CloudEngine(InferenceEngine):
             fallback_attempts.append(
                 ("Anthropic", self._generate_anthropic, "claude-haiku-4-5")
             )
+        if self._openrouter_client is not None:
+            fallback_attempts.append(
+                ("OpenRouter", self._generate_openrouter, "openrouter/auto")
+            )
+        if self._atlascloud_client is not None:
+            fallback_attempts.append(
+                ("Atlas Cloud", self._generate_atlascloud, "atlascloud/openai/gpt-4.1-mini")
+            )
+        if self._minimax_client is not None:
+            fallback_attempts.append(
+                ("MiniMax", self._generate_minimax, "MiniMax-M2.5")
+            )
+        if self._deepseek_client is not None:
+            fallback_attempts.append(
+                ("DeepSeek", self._generate_deepseek, "deepseek-v4-flash")
+            )
 
         for provider, generate_fn, fallback_model in fallback_attempts:
             try:
@@ -1465,6 +1481,16 @@ class CloudEngine(InferenceEngine):
             attempts.append(("OpenAI", self._stream_openai, "gpt-4o-mini"))
         if self._anthropic_client is not None:
             attempts.append(("Anthropic", self._stream_anthropic, "claude-haiku-4-5"))
+        if self._openrouter_client is not None:
+            attempts.append(("OpenRouter", self._stream_openrouter, "openrouter/auto"))
+        if self._atlascloud_client is not None:
+            attempts.append(
+                ("Atlas Cloud", self._stream_atlascloud, "atlascloud/openai/gpt-4.1-mini")
+            )
+        if self._minimax_client is not None:
+            attempts.append(("MiniMax", self._stream_minimax, "MiniMax-M2.5"))
+        if self._deepseek_client is not None:
+            attempts.append(("DeepSeek", self._stream_deepseek, "deepseek-v4-flash"))
 
         for provider, stream_fn, fallback_model in attempts:
             emitted = False
