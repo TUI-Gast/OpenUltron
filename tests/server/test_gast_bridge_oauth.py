@@ -258,3 +258,14 @@ def test_chat_route_forwards_to_gast_engine(client, monkeypatch):
     assert response.status_code == 200, response.text
     assert response.json()["message"] == "Hello from Gast"
     assert response.json()["model"] == "gast-test-model"
+
+
+def test_hosted_environment_refuses_ephemeral_sqlite_storage(client, monkeypatch):
+    from fastapi import HTTPException
+
+    monkeypatch.delenv("GAST_BRIDGE_DATABASE_URL", raising=False)
+    monkeypatch.setenv("RENDER_SERVICE_ID", "srv-feature-test")
+    with pytest.raises(HTTPException) as exc:
+        bridge._connect()
+    assert exc.value.status_code == 503
+    assert "PostgreSQL storage" in exc.value.detail
