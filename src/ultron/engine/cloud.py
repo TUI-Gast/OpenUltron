@@ -271,6 +271,24 @@ def _chat_completion_with_temperature_retry(
         raise
 
 
+def _is_transient_google_error(exc: Exception) -> bool:
+    """Return True only for Gemini rate-limit or temporary-unavailability errors."""
+    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    try:
+        if int(status) in (429, 503):
+            return True
+    except (TypeError, ValueError):
+        pass
+    message = str(exc).lower()
+    return (
+        "429" in message
+        or "503" in message
+        or "resource_exhausted" in message
+        or "too many requests" in message
+        or "service unavailable" in message
+    )
+
+
 def estimate_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
     """Estimate USD cost based on the hardcoded pricing table."""
     # Try exact match first, then prefix match
@@ -1298,8 +1316,94 @@ class CloudEngine(InferenceEngine):
         if _is_anthropic_model(model):
             return self._generate_anthropic(messages, **kw)
         if _is_google_model(model):
-            return self._generate_google(messages, **kw)
+            try:
+                return self._generate_google_with_retry(messages, **kw)
+            except Exception as exc:
+                if not _is_transient_google_error(exc):
+                    raise
+                return self._generate_configured_fallback(messages, **kw)
         return self._generate_openai(messages, **kw)
+
+    def _generate_google_with_retry(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Retry Gemini 429/503 responses at most twice after the first attempt."""
+        for attempt in range(3):
+            try:
+                return self._generate_google(
+                    messages,
+                    model=model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                )
+            except Exception as exc:
+                if not _is_transient_google_error(exc) or attempt == 2:
+                    raise
+                delay = 0.5 * (2**attempt)
+                logger.warning(
+                    "Gemini temporarily unavailable (attempt %s/3); retrying in %.1fs",
+                    attempt + 1,
+                    delay,
+                )
+                time.sleep(delay)
+        raise EngineConnectionError("Gast could not reach Gemini. Please try again shortly.")
+
+    def _generate_configured_fallback(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Try only alternate providers whose clients are already configured.
+
+        A successful completion is the availability check: a configured key
+        alone does not guarantee that the provider/model is currently usable.
+        """
+        fallback_attempts = []
+        if self._openai_client is not None:
+            fallback_attempts.append(
+                ("OpenAI", self._generate_openai, "gpt-4o-mini")
+            )
+        if self._anthropic_client is not None:
+            fallback_attempts.append(
+                ("Anthropic", self._generate_anthropic, "claude-haiku-4-5")
+            )
+
+        for provider, generate_fn, fallback_model in fallback_attempts:
+            try:
+                result = generate_fn(
+                    messages,
+                    model=fallback_model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                )
+                result["fallback_provider"] = provider
+                result["fallback_from_model"] = model
+                logger.warning("Gemini unavailable; Gast used configured %s fallback", provider)
+                return result
+            except Exception:
+                logger.warning(
+                    "Configured %s fallback was unavailable; trying next provider",
+                    provider,
+                    exc_info=True,
+                )
+
+        raise EngineConnectionError(
+            "Gast's AI service is temporarily busy. Gemini could not respond, "
+            "and no configured backup provider is currently available. "
+            "Please try again in a little while."
+        )
 
     async def stream(
         self,
