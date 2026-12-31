@@ -46,7 +46,7 @@ def _begin(client, client_id, verifier="v" * 48):
             "response_type": "code",
             "client_id": client_id,
             "redirect_uri": "https://chatgpt.com/aip/g-123/oauth/callback",
-            "scope": "gast:chat gast:account:read",
+            "scope": "gast:chat",
             "state": "high-entropy-state-value-123456",
             "code_challenge": challenge,
             "code_challenge_method": "S256",
@@ -188,7 +188,7 @@ def test_refresh_tokens_rotate_and_scope_is_enforced(client, monkeypatch):
         },
     ).json()
     denied = client.get(
-        "/v1/bridge/tools",
+        "/v1/bridge/connections/current",
         headers={"Authorization": f"Bearer {tokens['access_token']}"},
     )
     assert denied.status_code == 403
