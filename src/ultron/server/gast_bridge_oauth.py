@@ -44,8 +44,15 @@ def _b64url(data: bytes) -> str:
 def _db_path() -> Path:
     home = Path(os.environ.get("OPENJARVIS_HOME", Path.home() / ".openjarvis"))
     home.mkdir(parents=True, exist_ok=True)
-    path = home / "gast-oauth.sqlite3"
-    return path
+    return home / "gast-oauth.sqlite3"
+
+
+def _resource_identifier(request: Request) -> str:
+    """Return the canonical OAuth resource identifier shared by MCP and OAuth."""
+    configured = os.environ.get("GAST_MCP_RESOURCE_URL", "").strip().rstrip("/")
+    if configured:
+        return configured
+    return str(request.base_url).rstrip("/")
 
 
 class _ConnectionAdapter:
@@ -96,7 +103,6 @@ def _connect() -> _ConnectionAdapter:
         except ImportError as exc:
             raise RuntimeError("PostgreSQL bridge storage requires the server extra with psycopg.") from exc
         connection = psycopg.connect(database_url, row_factory=dict_row, connect_timeout=8, sslmode="require")
-        # Keep bridge data isolated from the application's public tables.
         connection.execute("SET search_path TO gast_bridge")
         statements = (
             """CREATE TABLE IF NOT EXISTS oauth_clients (
@@ -168,6 +174,7 @@ def _database():
         raise
     finally:
         db.close()
+
 
 def _supabase_settings() -> tuple[str, str]:
     url = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -252,18 +259,17 @@ def _valid_redirect(uri: str) -> bool:
     return parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
 
 
-def _consent_html(transaction_id: str, client_name: str, scopes: list[str]) -> str:
+def _consent_html(transaction_id: str, client_name: str, scopes: list[str]) -> tuple[str, str, str]:
     supabase_url, anon = _supabase_settings()
     safe_name = html.escape(client_name)
     scope_list = "".join(f"<li>{html.escape(s)}</li>" for s in scopes)
-    # Supabase URL and anon key are public client configuration, never service-role secrets.
     config = json.dumps({"url": supabase_url, "anon": anon}).replace("<", "\\u003c")
     tx = json.dumps(transaction_id)
     nonce = secrets.token_urlsafe(18)
     from urllib.parse import urlparse
     parsed_supabase = urlparse(supabase_url)
     supabase_origin = f"{parsed_supabase.scheme}://{parsed_supabase.netloc}"
-    return f"""<!doctype html>
+    page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Connect ChatGPT to Gast</title><style>
 body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1020;color:#eef2ff;font:16px system-ui}}
@@ -290,6 +296,7 @@ document.getElementById("signin").onclick=async()=>{{status.textContent="Signing
 async function finish(approved){{if(!session){{status.textContent="Please sign in first.";return;}}status.textContent="Processing…";const response=await fetch("/oauth/approve",{{method:"POST",headers:{{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token}},body:JSON.stringify({{transaction_id:tx,approved}})}});const body=await response.json();if(!response.ok){{status.textContent=body.detail||"Could not complete authorization.";return;}}window.location.assign(body.redirect_url);}}
 document.getElementById("approve").onclick=()=>finish(true);document.getElementById("deny").onclick=()=>finish(false);showSession();
 </script></body></html>"""
+    return page, nonce, supabase_origin
 
 
 def create_gast_bridge_router() -> APIRouter:
@@ -320,15 +327,19 @@ def create_gast_bridge_router() -> APIRouter:
 
     @router.get("/oauth/authorize", response_class=HTMLResponse)
     async def authorize(
+        request: Request,
         response_type: str,
         client_id: str,
         redirect_uri: str,
+        resource: str,
         scope: str = "gast:chat",
         state: str = "",
         code_challenge: str = "",
         code_challenge_method: str = "S256",
     ):
         import re
+        if resource.rstrip("/") != _resource_identifier(request):
+            raise HTTPException(status_code=400, detail="OAuth resource does not match this Gast MCP server.")
         if (
             response_type != "code"
             or code_challenge_method != "S256"
@@ -349,8 +360,14 @@ def create_gast_bridge_router() -> APIRouter:
                 "INSERT INTO oauth_requests VALUES(?,?,?,?,?,?,?)",
                 (transaction_id, client_id, redirect_uri, " ".join(requested), state, code_challenge, int(time.time())),
             )
-        page = _consent_html(transaction_id, client["client_name"], requested)
-        return HTMLResponse(page, headers={"Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; script-src 'self' 'nonce-{nonce}' https://esm.sh; connect-src 'self' {html.escape(supabase_origin)}; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"} )
+        page, nonce, supabase_origin = _consent_html(transaction_id, client["client_name"], requested)
+        csp = (
+            "default-src 'none'; "
+            f"script-src 'self' 'nonce-{nonce}' https://esm.sh; "
+            f"connect-src 'self' {html.escape(supabase_origin)}; "
+            "style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+        )
+        return HTMLResponse(page, headers={"Cache-Control": "no-store", "Content-Security-Policy": csp})
 
     @router.post("/oauth/approve")
     async def approve(payload: ApprovalRequest, request: Request):
@@ -384,6 +401,9 @@ def create_gast_bridge_router() -> APIRouter:
                 form = {}
         grant = form.get("grant_type")
         client_id = form.get("client_id", "")
+        resource = form.get("resource", "").rstrip("/")
+        if resource != _resource_identifier(request):
+            raise HTTPException(status_code=400, detail="OAuth resource is missing or does not match this Gast MCP server.")
         if grant == "authorization_code":
             code = form.get("code", "")
             verifier = form.get("code_verifier", "")
@@ -406,7 +426,10 @@ def create_gast_bridge_router() -> APIRouter:
                 db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL))
                 db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(refresh), "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL))
                 scope_value = row["scope"]
-            return JSONResponse({"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": refresh, "scope": scope_value}, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
+            return JSONResponse(
+                {"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": refresh, "scope": scope_value, "resource": resource},
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            )
         if grant == "refresh_token":
             refresh = form.get("refresh_token", "")
             with _database() as db:
@@ -420,7 +443,10 @@ def create_gast_bridge_router() -> APIRouter:
                 now = int(time.time())
                 db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL))
                 db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(new_refresh), "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL))
-            return JSONResponse({"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": new_refresh, "scope": row["scope"]}, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
+            return JSONResponse(
+                {"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": new_refresh, "scope": row["scope"], "resource": resource},
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            )
         raise HTTPException(status_code=400, detail="Unsupported grant_type.")
 
     @router.post("/oauth/revoke")
@@ -436,7 +462,7 @@ def create_gast_bridge_router() -> APIRouter:
 
     @router.get("/.well-known/oauth-authorization-server")
     async def authorization_metadata(request: Request):
-        base = str(request.base_url).rstrip("/")
+        base = _resource_identifier(request)
         return {
             "issuer": base,
             "authorization_endpoint": base + "/oauth/authorize",
@@ -452,8 +478,13 @@ def create_gast_bridge_router() -> APIRouter:
 
     @router.get("/.well-known/oauth-protected-resource")
     async def protected_resource_metadata(request: Request):
-        base = str(request.base_url).rstrip("/")
-        return {"resource": base, "authorization_servers": [base], "scopes_supported": sorted(_ALLOWED_SCOPES), "bearer_methods_supported": ["header"]}
+        base = _resource_identifier(request)
+        return {
+            "resource": base,
+            "authorization_servers": [base],
+            "scopes_supported": sorted(_ALLOWED_SCOPES),
+            "bearer_methods_supported": ["header"],
+        }
 
     @router.get("/v1/bridge/capabilities")
     async def capabilities(request: Request):
@@ -483,5 +514,8 @@ def create_gast_bridge_router() -> APIRouter:
     async def current_connection(request: Request):
         record = _token_record(_bearer(request), "gast:account:read")
         return {"account_id": record["user_id"], "display_name": None, "scopes": record["scope"].split(), "expires_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(record["expires_at"]))}
+
+    from ultron.server.gast_bridge_mcp import create_gast_mcp_router
+    router.include_router(create_gast_mcp_router())
 
     return router
