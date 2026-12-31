@@ -173,18 +173,7 @@ def test_full_authorization_code_pkce_chat_scope_and_revocation(client, monkeypa
 
 def test_refresh_tokens_rotate_and_scope_is_enforced(client, monkeypatch):
     client_id = _register(client)
-    transaction_id, verifier = _begin(client, client_id)
-    assert _approve(client, monkeypatch, transaction_id).status_code == 200
-    # Obtain code from the transaction table for a compact refresh-only test.
-    import sqlite3
-    with sqlite3.connect(bridge._db_path()) as db:
-        code_row = db.execute("SELECT code_hash FROM oauth_codes").fetchone()
-    assert code_row is not None
-
     # Exercise scope enforcement with a real token created by the flow.
-    code = None
-    # A second authorization transaction is used so the raw one-time code is
-    # captured from the approval redirect.
     transaction_id, verifier = _begin(client, client_id)
     approved = _approve(client, monkeypatch, transaction_id)
     code = parse_qs(urlparse(approved.json()["redirect_url"]).query)["code"][0]
@@ -237,3 +226,36 @@ def test_account_verification_requires_valid_supabase_session(client, monkeypatc
         json={"transaction_id": "t" * 32, "approved": True},
     )
     assert response.status_code == 401
+
+def test_chat_route_forwards_to_gast_engine(client, monkeypatch):
+    client_id = _register(client)
+    transaction_id, verifier = _begin(client, client_id)
+    approved = _approve(client, monkeypatch, transaction_id)
+    code = parse_qs(urlparse(approved.json()["redirect_url"]).query)["code"][0]
+    tokens = client.post(
+        "/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "client_id": client_id,
+            "redirect_uri": "https://chatgpt.com/aip/g-123/oauth/callback",
+            "code": code,
+            "code_verifier": verifier,
+        },
+    ).json()
+
+    async def fake_chat(_body, _request):
+        return {
+            "id": "chatcmpl-test-123",
+            "model": "gast-test-model",
+            "choices": [{"message": {"content": "Hello from Gast"}}],
+        }
+
+    monkeypatch.setattr("ultron.server.routes.chat_completions", fake_chat)
+    response = client.post(
+        "/v1/bridge/chat",
+        headers={"Authorization": f"Bearer {tokens['access_token']}"},
+        json={"message": "Hello Gast"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["message"] == "Hello from Gast"
+    assert response.json()["model"] == "gast-test-model"
