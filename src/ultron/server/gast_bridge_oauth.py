@@ -14,6 +14,7 @@ import os
 import secrets
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -98,6 +99,20 @@ def _connect() -> sqlite3.Connection:
     return db
 
 
+
+@contextmanager
+def _database():
+    """Open one short-lived SQLite transaction and always close its handle."""
+    db = _connect()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
 def _supabase_settings() -> tuple[str, str]:
     url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     anon = os.environ.get("SUPABASE_ANON_KEY", "")
@@ -141,7 +156,7 @@ def _bearer(request: Request) -> str:
 
 def _token_record(token: str, required_scope: str | None = None) -> sqlite3.Row:
     now = int(time.time())
-    with _connect() as db:
+    with _database() as db:
         row = db.execute(
             "SELECT * FROM oauth_tokens WHERE token_hash=? AND token_type='access'",
             (_digest(token),),
@@ -229,7 +244,7 @@ def create_gast_bridge_router() -> APIRouter:
         if any(not _valid_redirect(uri) for uri in payload.redirect_uris):
             raise HTTPException(status_code=400, detail="Redirect URIs must use HTTPS or localhost HTTP.")
         client_id = "gast_client_" + secrets.token_urlsafe(24)
-        with _connect() as db:
+        with _database() as db:
             db.execute(
                 "INSERT INTO oauth_clients(client_id,client_name,redirect_uris,created_at) VALUES(?,?,?,?)",
                 (client_id, payload.client_name, json.dumps(payload.redirect_uris), int(time.time())),
@@ -260,7 +275,7 @@ def create_gast_bridge_router() -> APIRouter:
         requested = sorted(set(scope.split()))
         if not requested or not set(requested).issubset(_ALLOWED_SCOPES):
             raise HTTPException(status_code=400, detail="One or more requested scopes are not supported.")
-        with _connect() as db:
+        with _database() as db:
             client = db.execute("SELECT * FROM oauth_clients WHERE client_id=?", (client_id,)).fetchone()
             if client is None or redirect_uri not in json.loads(client["redirect_uris"]):
                 raise HTTPException(status_code=400, detail="Unknown client or unregistered redirect URI.")
@@ -275,7 +290,8 @@ def create_gast_bridge_router() -> APIRouter:
     @router.post("/oauth/approve")
     async def approve(payload: ApprovalRequest, request: Request):
         user = await _verify_gast_session(_bearer(request))
-        with _connect() as db:
+        with _database() as db:
+            db.execute("BEGIN IMMEDIATE")
             tx = db.execute("SELECT * FROM oauth_requests WHERE transaction_id=?", (payload.transaction_id,)).fetchone()
             if tx is None or int(tx["created_at"]) < int(time.time()) - 600:
                 raise HTTPException(status_code=400, detail="Authorization request expired. Start again.")
@@ -307,10 +323,12 @@ def create_gast_bridge_router() -> APIRouter:
             code = form.get("code", "")
             verifier = form.get("code_verifier", "")
             redirect_uri = form.get("redirect_uri", "")
-            if not code or len(verifier) < 43 or len(verifier) > 128:
+            import re
+            if not code or not re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", verifier):
                 raise HTTPException(status_code=400, detail="Invalid authorization code or PKCE verifier.")
-            challenge = _b64url(hashlib.sha256(verifier.encode("ascii", errors="ignore")).digest())
-            with _connect() as db:
+            challenge = _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
+            with _database() as db:
+                db.execute("BEGIN IMMEDIATE")
                 row = db.execute("SELECT * FROM oauth_codes WHERE code_hash=?", (_digest(code),)).fetchone()
                 if row is None or row["consumed"] or row["expires_at"] <= int(time.time()):
                     raise HTTPException(status_code=400, detail="Authorization code is invalid, expired, or already used.")
@@ -326,7 +344,8 @@ def create_gast_bridge_router() -> APIRouter:
             return JSONResponse({"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": refresh, "scope": scope_value}, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
         if grant == "refresh_token":
             refresh = form.get("refresh_token", "")
-            with _connect() as db:
+            with _database() as db:
+                db.execute("BEGIN IMMEDIATE")
                 row = db.execute("SELECT * FROM oauth_tokens WHERE token_hash=? AND token_type='refresh'", (_digest(refresh),)).fetchone()
                 if row is None or row["revoked"] or row["expires_at"] <= int(time.time()) or row["client_id"] != client_id:
                     raise HTTPException(status_code=400, detail="Refresh token is invalid, expired, or revoked.")
@@ -346,7 +365,7 @@ def create_gast_bridge_router() -> APIRouter:
         form = {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
         token_value = form.get("token", "")
         if token_value:
-            with _connect() as db:
+            with _database() as db:
                 db.execute("UPDATE oauth_tokens SET revoked=1 WHERE token_hash=?", (_digest(token_value),))
         return JSONResponse({}, headers={"Cache-Control": "no-store"})
 
