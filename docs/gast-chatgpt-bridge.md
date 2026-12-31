@@ -106,19 +106,24 @@ implemented.
 
 ## ChatGPT setup
 
-On an account/workspace that supports custom MCP connections:
+There are two different ways to connect an MCP server:
 
-1. Open ChatGPT on the web and open Plugins.
-2. Select the plus button, then **Add custom MCP server**.
-3. Enter the name `Gast` and the public endpoint
-   `https://gast-feature-backend.onrender.com/mcp`.
-4. Choose OAuth authentication and complete the Gast account sign-in and
-   permission approval when ChatGPT prompts.
-5. Create the plugin and inspect the discovered `ask_gast` tool.
+1. **Direct custom MCP connection:** Add the Render endpoint
+   `https://gast-feature-backend.onrender.com/mcp` from ChatGPT Plugins →
+   Add custom MCP server, choose OAuth, and complete Gast sign-in. OpenAI
+   documents this direct connection path for Business and Enterprise/Edu
+   workspaces; it is not available on the Free plan.
+2. **Sites-hosted plugin:** OpenAI documents that a plugin with an MCP app
+   hosted on ChatGPT Sites can be created on any ChatGPT plan. This is the
+   recommended route for a Free-plan account. Sites publishing provisions the
+   canonical private plugin; do not create a duplicate plugin archive around
+   the same Site.
 
-OpenAI currently documents custom MCP server connections for Business and
-Enterprise/Edu workspaces. Free-plan access is not documented as supported, so
-a Free account may not show the custom MCP server option.
+The current Render endpoint is the remote Gast backend, not a ChatGPT Sites
+deployment. A Sites-hosted MCP app still needs to connect securely to the Gast
+API using per-user Gast authorization. Its Site-side implementation and
+publishing must be completed through the Sites MCP workflow before claiming
+that Gast is installable on a Free account.
 
 ## Verification status
 
