@@ -29,6 +29,7 @@ the production service:
 | --- | --- |
 | `SUPABASE_URL` | URL of the exact Supabase project used by Gast account login |
 | `SUPABASE_ANON_KEY` | That project's public anon/publishable key; never use a service-role key here |
+| `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | Required by the current Render start command to initialize the Gemini inference engine |
 | `GAST_BRIDGE_DATABASE_URL` | PostgreSQL URL for a dedicated restricted database role and durable token storage |
 | `OPENJARVIS_PHONE_LINK_DISABLED` | Set to `true` for the hosted service; the existing `OPENJARVIS_API_KEY` must remain configured |
 
@@ -85,4 +86,6 @@ PKCE, one-time code redemption, token expiry/revocation paths, refresh-token
 rotation, scope enforcement, Gast account verification, and the chat adapter.
 Live Gast login and a live model response require the isolated Render service
 to be configured with the matching Supabase project, durable PostgreSQL
-storage, and at least one working inference provider.
+storage, and a working inference provider. The current Render start command
+uses Gemini, so it needs `GEMINI_API_KEY` or `GOOGLE_API_KEY`; configure a
+separate provider key as well only if live fallback testing is required.
