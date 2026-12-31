@@ -21,7 +21,7 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -203,6 +203,7 @@ def _consent_html(transaction_id: str, client_name: str, scopes: list[str]) -> s
     # Supabase URL and anon key are public client configuration, never service-role secrets.
     config = json.dumps({"url": supabase_url, "anon": anon}).replace("<", "\\u003c")
     tx = json.dumps(transaction_id)
+    nonce = secrets.token_urlsafe(18)
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Connect ChatGPT to Gast</title><style>
