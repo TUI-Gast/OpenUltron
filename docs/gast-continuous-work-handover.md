@@ -24,7 +24,8 @@
 - Feature head: `ab09fb3e62993575538bd6bcb75129e0765bf97e`
 - Feature PR: [#34 — resilient Gemini inference and configured provider fallback](https://github.com/TUI-Gast/OpenUltron/pull/34), draft and unmerged.
 - Verification branch: `verify/gast-gemini-resilience-ci`
-- Verification commit: `9ccc83f59da4c082f20e8a7246c79557b60a6684`
+- Verification workflow commit: `9ccc83f59da4c082f20e8a7246c79557b60a6684`
+- Handover ledger commit: `138b87987370b0dea4ff6746e8d5a0a0f153d822`
 - Verification workflow: `.github/workflows/gast-gemini-resilience.yml`
 - Verification PR #35 was closed unmerged after the push-triggered workflow already ran; the verification branch and successful run are retained.
 - Vercel preview previously reported READY for the feature branch: https://ultrone-git-feat-gast-universal-device-control-tui-gast.vercel.app. This confirms frontend preview availability only, not backend/provider functionality.
