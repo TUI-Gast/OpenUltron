@@ -5,6 +5,7 @@ OpenAI, Anthropic, Google, MiniMax, DeepSeek, and Atlas Cloud API backends.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -1405,6 +1406,98 @@ class CloudEngine(InferenceEngine):
             "Please try again in a little while."
         )
 
+    async def _stream_google_with_retry(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Retry Gemini stream startup failures; never switch providers mid-answer."""
+        for attempt in range(3):
+            yielded = False
+            try:
+                async for token in self._stream_google(
+                    messages,
+                    model=model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                ):
+                    yielded = True
+                    yield token
+                return
+            except Exception as exc:
+                if yielded or not _is_transient_google_error(exc) or attempt == 2:
+                    if not yielded and _is_transient_google_error(exc):
+                        async for token in self._stream_configured_fallback(
+                            messages,
+                            model=model,
+                            temperature=temperature,
+                            max_tokens=max_tokens,
+                            **kwargs,
+                        ):
+                            yield token
+                        return
+                    raise
+                delay = 0.5 * (2**attempt)
+                logger.warning(
+                    "Gemini stream temporarily unavailable (attempt %s/3); retrying in %.1fs",
+                    attempt + 1,
+                    delay,
+                )
+                await asyncio.sleep(delay)
+
+    async def _stream_configured_fallback(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Use a configured backup only if it can start a real completion."""
+        attempts = []
+        if self._openai_client is not None:
+            attempts.append(("OpenAI", self._stream_openai, "gpt-4o-mini"))
+        if self._anthropic_client is not None:
+            attempts.append(("Anthropic", self._stream_anthropic, "claude-haiku-4-5"))
+
+        for provider, stream_fn, fallback_model in attempts:
+            try:
+                first_token = True
+                async for token in stream_fn(
+                    messages,
+                    model=fallback_model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                ):
+                    if first_token:
+                        logger.warning(
+                            "Gemini unavailable; Gast used configured %s streaming fallback",
+                            provider,
+                        )
+                        first_token = False
+                    yield token
+                if not first_token:
+                    return
+            except Exception:
+                logger.warning(
+                    "Configured %s streaming fallback was unavailable; trying next provider",
+                    provider,
+                    exc_info=True,
+                )
+
+        raise EngineConnectionError(
+            "Gast's AI service is temporarily busy. Gemini could not respond, "
+            "and no configured backup provider is currently available. "
+            "Please try again in a little while."
+        )
+
     async def stream(
         self,
         messages: Sequence[Message],
@@ -1439,7 +1532,7 @@ class CloudEngine(InferenceEngine):
             async for token in self._stream_anthropic(messages, **kw):
                 yield token
         elif _is_google_model(model):
-            async for token in self._stream_google(messages, **kw):
+            async for token in self._stream_google_with_retry(messages, **kw):
                 yield token
         else:
             async for token in self._stream_openai(messages, **kw):
