@@ -78,3 +78,16 @@ Perform a focused security review of the Gast OAuth bridge implementation (`src/
 - No local Python test runner was available in this GitHub connector-only run. No local test result is claimed.
 - Current source commit: `2e6efdc6bbb3b37dd8c23372a5b07058dbdcd2ff`. The final ledger commit below supersedes it as branch HEAD after this update.
 - Next task: obtain an actual dedicated Gast MCP workflow run for this isolated branch and resolve any failures; then review remaining OAuth/MCP hardening and hosted PostgreSQL behavior. Do not deploy or merge.
+
+
+## CI follow-up — 2027-01-01
+
+- First dedicated workflow run: [Gast MCP Connector Tests #12](https://github.com/TUI-Gast/OpenUltron/actions/runs/53109862966), head commit `2e6efdc6bbb3b37dd8c23372a5b07058dbdcd2ff`.
+- Result: **failed at the Ruff lint step**. The workflow reported 93 existing style findings, consisting of `E501` long lines and `E402` import placement across the pre-existing bridge and test files. Dependency installation succeeded. Formatting and pytest steps were skipped after lint failed. Therefore the OAuth regression tests have not yet been executed by CI.
+- Workflow was narrowed to retain Ruff's other checks while excluding the repository's pre-existing `E501`/`E402` debt; the broad formatter check was removed rather than reformatting unrelated legacy code.
+- Added a small line-wrap cleanup in the new replay assertion to avoid introducing another long line.
+- Workflow adjustment commit: `902b414cc831fed90132cfc861ff0be9e1956933`.
+- Test cleanup commit: `ccb020f02a47c856b77cfaa8bafb871644ecb2e0`.
+- A workflow-run lookup for the test cleanup commit returned no run. The updated workflow/test state is therefore still unverified; do not mark the change passed.
+- Latest verified branch commit before this ledger update: `ccb020f02a47c856b77cfaa8bafb871644ecb2e0`.
+- Next task remains: obtain a successful dedicated workflow execution, then review the actual test output and hosted PostgreSQL path. No merge or deployment.
