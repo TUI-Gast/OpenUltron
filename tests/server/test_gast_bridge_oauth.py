@@ -373,6 +373,18 @@ def test_mcp_rejects_oversized_request_body(client):
     assert response.status_code == 413
 
 
+def test_mcp_rejects_oversized_chunked_body_without_content_length(client):
+    response = client.post(
+        "/mcp",
+        content=b" " * (1024 * 1024 + 1),
+        headers={
+            "Content-Type": "application/json",
+            "Transfer-Encoding": "chunked",
+        },
+    )
+    assert response.status_code == 413
+
+
 def test_hosted_environment_refuses_ephemeral_sqlite_storage(client, monkeypatch):
     from fastapi import HTTPException
 
