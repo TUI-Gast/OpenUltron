@@ -420,11 +420,18 @@ def create_gast_bridge_router() -> APIRouter:
                 if row["client_id"] != client_id or row["redirect_uri"] != redirect_uri or not secrets.compare_digest(row["code_challenge"], challenge):
                     raise HTTPException(status_code=400, detail="OAuth client, redirect URI, or PKCE verification failed.")
                 db.execute("UPDATE oauth_codes SET consumed=1 WHERE code_hash=?", (_digest(code),))
-                access = secrets.token_urlsafe(40)
                 refresh = secrets.token_urlsafe(48)
+                family_hash = _digest(refresh)
+                access = secrets.token_urlsafe(40)
                 now = int(time.time())
-                db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL))
-                db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(refresh), "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL))
+                db.execute(
+                    "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
+                    (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL, family_hash),
+                )
+                db.execute(
+                    "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
+                    (family_hash, "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL, family_hash),
+                )
                 scope_value = row["scope"]
             return JSONResponse(
                 {"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": refresh, "scope": scope_value, "resource": resource},
@@ -435,14 +442,29 @@ def create_gast_bridge_router() -> APIRouter:
             with _database() as db:
                 db.execute("BEGIN IMMEDIATE")
                 row = db.execute("SELECT * FROM oauth_tokens WHERE token_hash=? AND token_type='refresh'", (_digest(refresh),)).fetchone()
-                if row is None or row["revoked"] or row["expires_at"] <= int(time.time()) or row["client_id"] != client_id:
+                if row is None or row["expires_at"] <= int(time.time()) or row["client_id"] != client_id:
                     raise HTTPException(status_code=400, detail="Refresh token is invalid, expired, or revoked.")
+                family_hash = row["parent_hash"] or row["token_hash"]
+                if row["revoked"]:
+                    # Reuse of a rotated refresh token signals possible theft.
+                    # Revoke every token issued in this authorization family.
+                    db.execute(
+                        "UPDATE oauth_tokens SET revoked=1 WHERE token_hash=? OR parent_hash=?",
+                        (family_hash, family_hash),
+                    )
+                    raise HTTPException(status_code=400, detail="Refresh token reuse detected; authorization was revoked.")
                 db.execute("UPDATE oauth_tokens SET revoked=1 WHERE token_hash=?", (_digest(refresh),))
                 access = secrets.token_urlsafe(40)
                 new_refresh = secrets.token_urlsafe(48)
                 now = int(time.time())
-                db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL))
-                db.execute("INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,NULL)", (_digest(new_refresh), "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL))
+                db.execute(
+                    "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
+                    (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL, family_hash),
+                )
+                db.execute(
+                    "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
+                    (_digest(new_refresh), "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL, family_hash),
+                )
             return JSONResponse(
                 {"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": new_refresh, "scope": row["scope"], "resource": resource},
                 headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
@@ -456,8 +478,18 @@ def create_gast_bridge_router() -> APIRouter:
         form = {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
         token_value = form.get("token", "")
         if token_value:
+            token_hash = _digest(token_value)
             with _database() as db:
-                db.execute("UPDATE oauth_tokens SET revoked=1 WHERE token_hash=?", (_digest(token_value),))
+                row = db.execute(
+                    "SELECT token_hash, parent_hash FROM oauth_tokens WHERE token_hash=?",
+                    (token_hash,),
+                ).fetchone()
+                if row is not None:
+                    family_hash = row["parent_hash"] or row["token_hash"]
+                    db.execute(
+                        "UPDATE oauth_tokens SET revoked=1 WHERE token_hash=? OR parent_hash=?",
+                        (family_hash, family_hash),
+                    )
         return JSONResponse({}, headers={"Cache-Control": "no-store"})
 
     @router.get("/.well-known/oauth-authorization-server")
