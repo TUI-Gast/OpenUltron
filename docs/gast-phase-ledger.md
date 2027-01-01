@@ -36,9 +36,13 @@ These migration files and the updated setup guide are committed on `feat/gast-un
 
 ## CI status
 
-For feature-branch commit `8f5948b77adda41d00fa64d1ab311bb041404881`:
-- [Frontend CI](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346285) — **passed**.
-- [Ronja Brain controlled experiments](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346194) — **failed before running tests** because the workflow references missing file `tests/learning/test_ronja_brain.py` (pytest exit code 4). This is a pre-existing workflow/test-path issue, not a database migration test failure. It remains open and should be fixed separately without weakening checks.
+For feature-branch commit `34eb665e368c9ed2452fb400e07331931c3f1772`:
+- [Frontend CI](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113655922) — **passed**.
+- [Gast MCP Connector Tests](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113655884) — **failed at lint before regression tests**. Ruff reported 90 existing E501/E402 findings in `src/ultron/server/gast_bridge_oauth.py` and `tests/server/test_gast_bridge_oauth.py`; the connector test step was skipped. No changes were made to those files in this infrastructure task.
+- [Ronja Brain controlled experiments](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113655998) — **failed before tests** because the workflow references missing `tests/learning/test_ronja_brain.py` (pytest exit code 4).
+- [Deploy Documentation](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113655901), [CI](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113655946), [Docker validation](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113655916), and [Desktop Build & Release](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113655911) were still running/pending at last check.
+
+Do not claim the connector or full CI passed. Fix lint and workflow-path issues separately without weakening checks.
 
 ## Required hosted backend configuration
 
@@ -59,8 +63,9 @@ The Render workspace was not selected in this run, so no Render environment vari
 
 ## Next unfinished tasks
 
-1. Configure the Render feature backend with the three required environment variables, using the Supabase publishable key and a private PostgreSQL connection string.
-2. Verify the hosted bridge can connect to PostgreSQL and that OAuth client registration persists across service restarts.
-3. Create two test Auth accounts and verify cross-user isolation for profiles, conversations and messages.
-4. Connect Gast's chat UI to the new durable conversation/message tables.
-5. Run the focused backend and frontend tests and update this ledger with exact evidence.
+1. Confirm the Render workspace and inspect the feature backend's configured branch before changing any environment settings.
+2. Configure the feature backend with `GAST_BRIDGE_DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_ANON_KEY` without exposing secrets in chat or source code.
+3. Verify OAuth client registration persists across backend restarts.
+4. Create two test Auth accounts and verify cross-user isolation for profiles, conversations and messages.
+5. Connect Gast's chat UI to the new durable conversation/message tables.
+6. Fix the existing connector lint and workflow test-path failures, then rerun the focused tests.
