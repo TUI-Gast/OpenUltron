@@ -10,6 +10,8 @@ Supabase Auth provides email/password accounts. The desktop account panel and Ga
 - The OAuth bridge validates the signed-in Gast user with `/auth/v1/user`.
 - Supabase access and refresh tokens in the desktop app are kept in the OS credential store, not browser `localStorage`.
 - Email confirmation behavior is controlled by the Supabase Auth project settings.
+- A database trigger creates a minimal `public.profiles` row for each new Auth user.
+- The profile trigger is a tightly scoped `SECURITY DEFINER` function with an empty search path and no execute grants for client roles.
 - A live sign-up/sign-in test is still required before release.
 
 ## Durable Gast database
@@ -23,7 +25,7 @@ The project uses Supabase PostgreSQL 17 in EU Central.
 - `public.messages`: durable messages linked to both the conversation and its owner.
 - `public.user_provider_credentials`: client-encrypted Gemini provider backup.
 
-RLS is enabled on all four public tables. Profile and conversation policies compare the row owner to `auth.uid()`; updates check both the old and new owner. Messages can be read only by their owner, and authenticated clients can insert only their own `user` messages. Assistant/system messages are reserved for trusted server-side code. A composite foreign key prevents a message from being attached to another user's conversation.
+RLS is enabled on all four public tables. Profile and conversation policies compare the row owner to `auth.uid()`; updates check both the old and new owner. Users can read and update only their own profile; they cannot insert profile rows directly because the Auth trigger creates those. Messages can be read only by their owner, and authenticated clients can insert only their own `user` messages. Assistant/system messages are reserved for trusted server-side code. A composite foreign key prevents a message from being attached to another user's conversation.
 
 Anonymous access is revoked. Authenticated roles receive only the table operations needed by these policies. The app still needs to connect its conversation UI to these tables; schema creation alone does not mean chat history is already syncing.
 
@@ -51,6 +53,7 @@ The local Gemini key is also stored in the desktop app's OS secure-storage path.
 - `20270101082716_gast_bridge_durable_oauth_store.sql`
 - `20270101082740_gast_bridge_foreign_key_indexes.sql`
 - `20270101082838_gast_user_data_and_rls.sql`
+- `20270101083200_gast_auth_profile_creation.sql`
 
 ## Security notes
 
