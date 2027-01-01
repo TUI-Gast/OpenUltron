@@ -91,3 +91,18 @@ Perform a focused security review of the Gast OAuth bridge implementation (`src/
 - A workflow-run lookup for the test cleanup commit returned no run. The updated workflow/test state is therefore still unverified; do not mark the change passed.
 - Latest verified branch commit before this ledger update: `ccb020f02a47c856b77cfaa8bafb871644ecb2e0`.
 - Next task remains: obtain a successful dedicated workflow execution, then review the actual test output and hosted PostgreSQL path. No merge or deployment.
+
+
+## MCP verification and request-boundary follow-up — 2027-01-01
+
+- Dedicated Gast MCP workflow run [#14](https://github.com/TUI-Gast/OpenUltron/actions/runs/53109952445) completed successfully for test commit `ccb020f02a47c856b77cfaa8bafb871644ecb2e0`.
+- Verified job steps: dependency installation, connector lint, and connector regression tests all completed with `success`. This supersedes the earlier run #12 lint failure for that tested commit. It does not validate later source edits.
+- Continued the code review and found that the MCP endpoint previously called `request.json()` without an application-level body-size bound.
+- Added a 1 MiB maximum body check using both the declared Content-Length (when present) and streamed bytes, returning HTTP 413 when exceeded.
+- Added a regression test for an oversized request body.
+- Source commit: `6cf666537f41e70ecad2bedbde08691e9ba9f3a1`.
+- Test commit: `a9ac4252904e90aa2f1cf8efeb0b17864b693dbf`.
+- The new request-boundary change has not yet been run through CI; do not mark it verified until a workflow for the new head passes.
+- No local test result is claimed. No merge, production change, deployment, secret access, or paid action occurred.
+- Hosted PostgreSQL behavior remains unverified against a real isolated service. Static review confirms the adapter requests row locks for authorization-code and refresh-token lookups; schema provisioning, privileges, and transaction behavior still need a safe isolated database integration test.
+- Next task: verify the new MCP request-size test in CI, then add/verify tests for streamed bodies without Content-Length and inspect notification handling/error paths. Continue hosted PostgreSQL review without connecting to production.
