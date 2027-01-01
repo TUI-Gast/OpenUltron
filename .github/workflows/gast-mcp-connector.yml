@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/gast-universal-device-control
+      - security/gast-oauth-token-family-revocation
     paths:
       - "src/ultron/server/gast_bridge_*.py"
       - "tests/server/test_gast_bridge_oauth.py"
