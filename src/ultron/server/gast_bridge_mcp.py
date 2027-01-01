@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -14,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 _PROTOCOL_VERSIONS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 _SERVER_VERSION = "1.0.0"
+_MAX_MCP_REQUEST_BYTES = 1_048_576
 
 
 def _response_headers(request: Request, *, protocol_version: str | None = None) -> dict[str, str]:
@@ -159,9 +161,23 @@ def create_gast_mcp_router() -> APIRouter:
         if accept and "*/*" not in accept and "application/json" not in accept:
             return Response(status_code=406)
 
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > _MAX_MCP_REQUEST_BYTES:
+                    return Response(status_code=413)
+            except ValueError:
+                pass
+
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > _MAX_MCP_REQUEST_BYTES:
+                return Response(status_code=413)
+
         try:
-            payload = await request.json()
-        except Exception:
+            payload = json.loads(body)
+        except (UnicodeDecodeError, json.JSONDecodeError):
             return _rpc_error(None, -32700, "Parse error", request)
         if not isinstance(payload, dict):
             return _rpc_error(None, -32600, "Invalid Request", request)
