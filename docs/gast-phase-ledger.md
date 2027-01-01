@@ -16,11 +16,12 @@ Last verified: 2027-01-01 (Europe/Copenhagen)
 | Work item | Status | Evidence / remaining work |
 |---|---|---|
 | Supabase Auth | Existing implementation; live account test pending | Desktop account panel supports email/password sign-up, sign-in, refresh and sign-out. Gast OAuth consent validates sessions against Supabase `/auth/v1/user`. The project currently has zero Auth users, so a real sign-up/sign-in test has not yet been performed. |
+| Automatic profile provisioning | Implemented; metadata verified | An `auth.users` insert trigger creates a minimal `public.profiles` row. Its function is owned by `postgres`, uses `SECURITY DEFINER` with an empty search path, and cannot be executed directly by `anon` or `authenticated`. Authenticated users cannot insert profiles directly. |
 | Durable PostgreSQL | Database schema created | Supabase project `openultron` (`loskamhgxjmtxsblreqd`), PostgreSQL 17, EU Central. Added private `gast_bridge` schema with durable OAuth clients, requests, authorization codes and token tables. |
 | User-owned data | Schema created | Added `public.profiles`, `public.conversations`, and `public.messages`; messages use a composite foreign key to ensure their conversation belongs to the same user. |
 | RLS and grants | Configured and inspected | RLS enabled on `profiles`, `conversations`, `messages`, and existing `user_provider_credentials`. Policies scope rows to `auth.uid()`; client message inserts are restricted to role `user`. Anonymous table access is revoked. |
 | Private OAuth storage | Configured and inspected | `anon` and `authenticated` have no usage on `gast_bridge`; raw access/refresh tokens are not stored, only hashes. |
-| Database verification | Passed schema and transaction smoke tests | Confirmed all eight tables, RLS states, policy definitions and privilege boundaries. A transactional insert/read/update/delete smoke test against private OAuth client/request tables returned one row for each, then rolled back; a follow-up query confirmed zero test rows remained. Supabase security/performance/health checks completed; no warning-or-higher findings. |
+| Database verification | Passed schema, transaction and privilege checks | Confirmed table definitions, RLS states, policies, private-schema grants and profile-trigger privileges. A transactional insert/read/update/delete smoke test against OAuth client/request tables returned one row for each, then rolled back; a follow-up query confirmed zero test rows remained. Supabase security/performance/health checks completed; no warning-or-higher findings. |
 | Live backend connection | Blocked on secret configuration | The bridge requires `GAST_BRIDGE_DATABASE_URL` on hosted Render. The database schema is ready, but the backend connection string and required Supabase environment variables have not been verified on the Render feature service. Do not put database credentials in chat or source code. |
 | App-level conversation sync | Not implemented yet | Database tables are ready; the current chat UI still needs to read/write conversations and messages through authenticated Supabase requests or a trusted backend API. |
 
@@ -29,6 +30,7 @@ Last verified: 2027-01-01 (Europe/Copenhagen)
 - `20270101082716_gast_bridge_durable_oauth_store`
 - `20270101082740_gast_bridge_foreign_key_indexes`
 - `20270101082838_gast_user_data_and_rls`
+- `20270101083200_gast_auth_profile_creation`
 
 These migration files and the updated setup guide are committed on `feat/gast-universal-device-control`. Existing `user_provider_credentials` migration remains unchanged.
 
