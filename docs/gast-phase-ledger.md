@@ -20,7 +20,7 @@ Last verified: 2027-01-01 (Europe/Copenhagen)
 | User-owned data | Schema created | Added `public.profiles`, `public.conversations`, and `public.messages`; messages use a composite foreign key to ensure their conversation belongs to the same user. |
 | RLS and grants | Configured and inspected | RLS enabled on `profiles`, `conversations`, `messages`, and existing `user_provider_credentials`. Policies scope rows to `auth.uid()`; client message inserts are restricted to role `user`. Anonymous table access is revoked. |
 | Private OAuth storage | Configured and inspected | `anon` and `authenticated` have no usage on `gast_bridge`; raw access/refresh tokens are not stored, only hashes. |
-| Database verification | SQL metadata checks passed | Confirmed all eight tables, RLS states, policy definitions and privilege boundaries. Supabase security/performance/health checks completed; no warning-or-higher findings. Informational unused-index notices are expected for newly created empty tables. |
+| Database verification | Passed schema and transaction smoke tests | Confirmed all eight tables, RLS states, policy definitions and privilege boundaries. A transactional insert/read/update/delete smoke test against private OAuth client/request tables returned one row for each, then rolled back; a follow-up query confirmed zero test rows remained. Supabase security/performance/health checks completed; no warning-or-higher findings. |
 | Live backend connection | Blocked on secret configuration | The bridge requires `GAST_BRIDGE_DATABASE_URL` on hosted Render. The database schema is ready, but the backend connection string and required Supabase environment variables have not been verified on the Render feature service. Do not put database credentials in chat or source code. |
 | App-level conversation sync | Not implemented yet | Database tables are ready; the current chat UI still needs to read/write conversations and messages through authenticated Supabase requests or a trusted backend API. |
 
@@ -31,6 +31,14 @@ Last verified: 2027-01-01 (Europe/Copenhagen)
 - `20270101082838_gast_user_data_and_rls`
 
 These migration files and the updated setup guide are committed on `feat/gast-universal-device-control`. Existing `user_provider_credentials` migration remains unchanged.
+
+## CI status
+
+The latest feature-branch CI runs were started for commit `8f5948b77adda41d00fa64d1ab311bb041404881`:
+- [Frontend CI](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346285) — in progress at last check.
+- [Ronja Brain controlled experiments](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346194) — in progress at last check.
+
+Do not claim these runs passed until their final conclusions are available.
 
 ## Required hosted backend configuration
 
@@ -55,4 +63,4 @@ The Render workspace was not selected in this run, so no Render environment vari
 2. Verify the hosted bridge can connect to PostgreSQL and that OAuth client registration persists across service restarts.
 3. Create two test Auth accounts and verify cross-user isolation for profiles, conversations and messages.
 4. Connect Gast's chat UI to the new durable conversation/message tables.
-5. Run the focused backend and frontend tests, then update this ledger with exact evidence.
+5. Confirm the current CI runs, then run the focused backend and frontend tests and update this ledger with exact evidence.
