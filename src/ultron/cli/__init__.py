@@ -128,6 +128,7 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     from ultron.cli.scheduler_cmd import scheduler
     from ultron.cli.self_update_cmd import self_update
     from ultron.cli.serve import serve
+    from ultron.cli.gast_bridge_cmd import gast_bridge
     from ultron.cli.skill_cmd import skill
     from ultron.cli.telemetry_cmd import telemetry
     from ultron.cli.tool_cmd import tool
@@ -138,6 +139,7 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     cli.add_command(ask, "ask")
     cli.add_command(chat, "chat")
     cli.add_command(serve, "serve")
+    cli.add_command(gast_bridge, "gast-bridge")
     cli.add_command(model, "model")
     cli.add_command(memory, "memory")
     cli.add_command(mine, "mine")
