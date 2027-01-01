@@ -49,3 +49,16 @@ Last verified: 2027-01-01 00:17 Europe/Copenhagen
 ## Next unfinished task
 
 Perform a focused security review of the Gast OAuth bridge implementation (`src/ultron/server/gast_bridge_oauth.py`, `src/ultron/server/gast_bridge_mcp.py`, and `tests/server/test_gast_bridge_oauth.py`). Trace authorization-code/PKCE binding, resource validation, scope enforcement, token hashing/rotation/revocation, database adapter behavior, and failure handling. Add only narrowly scoped tests or fixes on an isolated feature branch after confirming a concrete defect. Run the dedicated MCP connector workflow and record exact results. If a finding requires a secret, service setting, or user approval, stop that subtask and continue with another code-only review.
+
+
+## 2027-01-01 follow-up — OAuth token-family review
+
+- Re-inspected the current feature branch and confirmed the OAuth implementation is under `src/ultron/server/gast_bridge_oauth.py`, the MCP endpoint under `src/ultron/server/gast_bridge_mcp.py`, and regression tests under `tests/server/test_gast_bridge_oauth.py`. Earlier handover references to root-level filenames were incorrect.
+- The separate integration architecture note confirms this is still a development-only bridge; production identity, hosted database, and end-to-end account authorization are not verified.
+- Finding: refresh-token rotation revoked the presented refresh token but stored no family relationship (`parent_hash` was always NULL). Reuse of a previously rotated refresh token returned an error without revoking the active descendants. The revocation endpoint also revoked only the exact token, allowing the paired refresh/access credential to remain usable.
+- Narrow fix staged on isolated branch `security/gast-oauth-token-family-revocation`: link access and refresh tokens to a family hash, revoke the family on explicit revocation, and revoke the family when a rotated refresh token is replayed.
+- Added regression assertions for revoking the refresh credential after access-token revocation and for invalidating rotated descendants after refresh-token replay.
+- Added the isolated branch to the dedicated Gast MCP workflow push filter so this branch can receive its own test run. No production, `main`, existing feature branch, or deployment was changed.
+- Verification status: source edits committed; CI result pending. No local test runner was available through this GitHub-only execution path. Do not mark the fix verified until the dedicated workflow succeeds.
+- OAuth implementation status: security fix pending CI; end-to-end hosted OAuth remains unverified because no isolated hosted auth/database service is confirmed.
+- Next task: inspect the dedicated workflow run for this branch, fix any reported test/lint/format failures on this same isolated branch, then continue review of hosted Postgres behavior and MCP request-size/notification handling.
