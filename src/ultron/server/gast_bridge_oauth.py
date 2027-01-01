@@ -497,7 +497,10 @@ def create_gast_bridge_router() -> APIRouter:
         if getattr(request.app.state, "engine", None) is None:
             raise HTTPException(
                 status_code=503,
-                detail="Gast is connected, but no inference provider is configured on this backend.",
+                detail=(
+                    "Gast is connected, but no inference provider is configured "
+                    "on this backend."
+                ),
             )
         from ultron.server.models import ChatCompletionRequest, ChatMessage
         from ultron.server.routes import chat_completions
