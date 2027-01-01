@@ -106,3 +106,13 @@ Perform a focused security review of the Gast OAuth bridge implementation (`src/
 - No local test result is claimed. No merge, production change, deployment, secret access, or paid action occurred.
 - Hosted PostgreSQL behavior remains unverified against a real isolated service. Static review confirms the adapter requests row locks for authorization-code and refresh-token lookups; schema provisioning, privileges, and transaction behavior still need a safe isolated database integration test.
 - Next task: verify the new MCP request-size test in CI, then add/verify tests for streamed bodies without Content-Length and inspect notification handling/error paths. Continue hosted PostgreSQL review without connecting to production.
+
+
+## MCP request-size guard verification — 2027-01-01
+
+- Dedicated Gast MCP workflow run [#16](https://github.com/TUI-Gast/OpenUltron/actions/runs/53110525299) completed with conclusion **success** for test commit `a9ac4252904e90aa2f1cf8efeb0b17864b693dbf`.
+- Verified job steps: dependency installation, connector lint, and connector regression tests all completed successfully.
+- The 1 MiB request-body cap and oversized-body regression test are therefore CI-verified on the test commit above.
+- Latest ledger commit before this update: `fd53ca78638c437cd8539aba4f68861c1838b055`.
+- Current source/test commits remain `6cf666537f41e70ecad2bedbde08691e9ba9f3a1` and `a9ac4252904e90aa2f1cf8efeb0b17864b693dbf`; no additional code change was made in this verification step.
+- Next task: test the streamed-body size limit when Content-Length is absent (where practical), inspect notification and malformed-input handling, and continue static review of hosted PostgreSQL schema/privilege/transaction behavior. Any new code change must receive its own CI run before being marked passed.
