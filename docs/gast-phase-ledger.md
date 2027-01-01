@@ -116,3 +116,16 @@ Perform a focused security review of the Gast OAuth bridge implementation (`src/
 - Latest ledger commit before this update: `fd53ca78638c437cd8539aba4f68861c1838b055`.
 - Current source/test commits remain `6cf666537f41e70ecad2bedbde08691e9ba9f3a1` and `a9ac4252904e90aa2f1cf8efeb0b17864b693dbf`; no additional code change was made in this verification step.
 - Next task: test the streamed-body size limit when Content-Length is absent (where practical), inspect notification and malformed-input handling, and continue static review of hosted PostgreSQL schema/privilege/transaction behavior. Any new code change must receive its own CI run before being marked passed.
+
+
+## Chunked MCP body-limit coverage and current verification — 2027-01-01
+
+- Rechecked the latest repository state: isolated branch `security/gast-oauth-token-family-revocation` exists; PR #33 (Universal Device Control) and PR #34 (Gemini resilience/fallback) remain open drafts. Neither was modified, merged, or deployed by this task.
+- Workflow [#16](https://github.com/TUI-Gast/OpenUltron/actions/runs/53110525299) is now confirmed **completed / success** for `a9ac4252904e90aa2f1cf8efeb0b17864b693dbf`. Its dependency installation, connector lint, and connector regression-test steps all completed successfully.
+- Added a focused regression test that sends an oversized MCP request with `Transfer-Encoding: chunked` and no declared Content-Length, asserting HTTP 413. Test commit: `e311286280014ab5c3d9ef07e7cc662f8c8f908e`.
+- The new commit currently has no associated GitHub Actions push run returned by the workflow-run lookup. Its Vercel status check is pending at the time of inspection. Therefore the chunked-body test and current preview are **not verified yet**.
+- Code review of `gast_bridge_mcp.py`: notification methods are acknowledged with HTTP 202 and no JSON-RPC response body; unsupported ordinary methods return JSON-RPC -32601; malformed JSON returns -32700; non-object requests and invalid method/params return -32600; tool argument validation returns -32602; unexpected Gast inference failures return a generic user-facing error while logging the exception server-side. No additional MCP error-path change was justified by this static review.
+- Hosted PostgreSQL review remains incomplete: runtime sets `search_path` to `gast_bridge` and issues `CREATE TABLE IF NOT EXISTS`, but no isolated hosted PostgreSQL service was available to validate schema provisioning, role privileges, locking, or rollback semantics. Do not connect to production or claim integration verification.
+- Outstanding blockers: dependency advisory audits; live Gemini/provider failover; hosted PostgreSQL integration; CI for the new chunked-body regression; current Vercel preview result.
+- No local tests were run. No secrets were accessed. No paid actions, merges, main changes, production changes, or deployments were performed.
+- Next task: inspect the status of commit `e311286280014ab5c3d9ef07e7cc662f8c8f908e`; if CI did not trigger, use only a safe authorized mechanism to validate the focused test (do not fabricate CI). Then continue a code-only review of PostgreSQL schema setup and request error handling, recording any concrete defect before changing code.
