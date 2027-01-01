@@ -193,6 +193,18 @@ def test_full_authorization_code_pkce_chat_scope_and_revocation(client, monkeypa
     assert revoked.status_code == 200
     assert client.get("/v1/bridge/capabilities", headers=headers).status_code == 401
 
+    # Revoking either token revokes the complete authorization family.
+    refresh_after_revoke = client.post(
+        "/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": client_id,
+            "resource": _resource(client),
+            "refresh_token": tokens["refresh_token"],
+        },
+    )
+    assert refresh_after_revoke.status_code == 400
+
 
 def test_refresh_tokens_rotate_and_scope_is_enforced(client, monkeypatch):
     client_id, tokens = _make_access_token(client, monkeypatch)
@@ -224,6 +236,19 @@ def test_refresh_tokens_rotate_and_scope_is_enforced(client, monkeypatch):
         },
     )
     assert replay.status_code == 400
+    rotated_headers = {"Authorization": f"Bearer {rotated.json()['access_token']}"}
+    assert client.get("/v1/bridge/capabilities", headers=rotated_headers).status_code == 401
+
+    rotated_refresh_replay = client.post(
+        "/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": client_id,
+            "resource": _resource(client),
+            "refresh_token": rotated.json()["refresh_token"],
+        },
+    )
+    assert rotated_refresh_replay.status_code == 400
 
 
 def test_account_verification_requires_valid_supabase_session(client, monkeypatch):
