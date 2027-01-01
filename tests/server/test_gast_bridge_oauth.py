@@ -237,7 +237,10 @@ def test_refresh_tokens_rotate_and_scope_is_enforced(client, monkeypatch):
     )
     assert replay.status_code == 400
     rotated_headers = {"Authorization": f"Bearer {rotated.json()['access_token']}"}
-    assert client.get("/v1/bridge/capabilities", headers=rotated_headers).status_code == 401
+    assert (
+        client.get("/v1/bridge/capabilities", headers=rotated_headers).status_code
+        == 401
+    )
 
     rotated_refresh_replay = client.post(
         "/oauth/token",
