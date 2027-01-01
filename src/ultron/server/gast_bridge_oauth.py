@@ -494,6 +494,11 @@ def create_gast_bridge_router() -> APIRouter:
     @router.post("/v1/bridge/chat")
     async def chat(payload: BridgeChatRequest, request: Request):
         _token_record(_bearer(request), "gast:chat")
+        if getattr(request.app.state, "engine", None) is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Gast is connected, but no inference provider is configured on this backend.",
+            )
         from ultron.server.models import ChatCompletionRequest, ChatMessage
         from ultron.server.routes import chat_completions
         messages = [ChatMessage(role=item.get("role", "user"), content=item.get("content", "")) for item in payload.context]
