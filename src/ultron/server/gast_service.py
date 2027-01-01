@@ -32,22 +32,6 @@ app.state.engine_name = "unconfigured"
 app.include_router(create_gast_bridge_router())
 
 
-@app.middleware("http")
-async def return_service_unavailable_for_chat(request: Request, call_next):
-    """Keep connector setup available while clearly gating inference calls."""
-    if request.url.path == "/v1/bridge/chat":
-        return JSONResponse(
-            status_code=503,
-            content={
-                "detail": (
-                    "Gast account and connector services are online, but no "
-                    "inference provider is configured for this backend."
-                )
-            },
-        )
-    return await call_next(request)
-
-
 @app.get("/")
 async def service_info():
     return {
