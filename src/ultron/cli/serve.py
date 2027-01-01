@@ -247,6 +247,25 @@ def serve(
         )
         sys.exit(1)
 
+    # Gast bridge deployments can reuse the existing Render start command
+    # while bypassing inference discovery entirely. This keeps OAuth/MCP and
+    # PostgreSQL readiness online even when no model provider is configured.
+    if os.environ.get("GAST_BRIDGE_MODE", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }:
+        import uvicorn
+
+        uvicorn.run(
+            "ultron.server.gast_service:app",
+            host=host or "0.0.0.0",
+            port=port or int(os.environ.get("PORT", "8000")),
+            log_level="info",
+        )
+        return
+
     # The launchers load cloud-keys.env; a plain `ultron serve` must too, or the
     # provider and router chosen there are ignored.
     _load_cloud_env()
