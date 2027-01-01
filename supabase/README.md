@@ -1,54 +1,62 @@
-# OpenUltron Supabase setup
+# OpenUltron / Gast Supabase setup
 
 Project: `openultron` (`loskamhgxjmtxsblreqd`), EU Central.
 
-Email/password authentication uses Supabase Auth's built-in email provider. The app uses the Auth REST endpoints directly and only embeds the project's **publishable** API key in the desktop frontend. No service-role key is used by the client.
+Supabase Auth provides email/password accounts. The desktop account panel and Gast OAuth consent flow verify accounts against this project. The frontend uses only the project's **publishable** API key; no service-role key is embedded in a client.
+
+## Authentication
+
+- Email/password sign-up and sign-in use Supabase Auth REST endpoints.
+- The OAuth bridge validates the signed-in Gast user with `/auth/v1/user`.
+- Supabase access and refresh tokens in the desktop app are kept in the OS credential store, not browser `localStorage`.
+- Email confirmation behavior is controlled by the Supabase Auth project settings.
+- A live sign-up/sign-in test is still required before release.
+
+## Durable Gast database
+
+The project uses Supabase PostgreSQL 17 in EU Central.
+
+### User-owned application data
+
+- `public.profiles`: one profile per Auth user.
+- `public.conversations`: durable conversation metadata owned by one Auth user.
+- `public.messages`: durable messages linked to both the conversation and its owner.
+- `public.user_provider_credentials`: client-encrypted Gemini provider backup.
+
+RLS is enabled on all four public tables. Profile and conversation policies compare the row owner to `auth.uid()`; updates check both the old and new owner. Messages can be read only by their owner, and authenticated clients can insert only their own `user` messages. Assistant/system messages are reserved for trusted server-side code. A composite foreign key prevents a message from being attached to another user's conversation.
+
+Anonymous access is revoked. Authenticated roles receive only the table operations needed by these policies. The app still needs to connect its conversation UI to these tables; schema creation alone does not mean chat history is already syncing.
+
+### Private OAuth storage
+
+The `gast_bridge` schema stores OAuth clients, pending authorization requests, hashed authorization codes, and hashed access/refresh tokens. It is intentionally not exposed through the Supabase Data API; `anon` and `authenticated` have no schema usage. The bridge stores token hashes rather than raw bearer tokens.
+
+Hosted Gast backend deployments must set `GAST_BRIDGE_DATABASE_URL` to a PostgreSQL connection string for this project. Use a Supabase direct connection or session-mode pooler connection, with SSL enabled. Keep the password in the backend's secret environment configuration; never put the connection string in source code or frontend variables. The bridge intentionally refuses SQLite fallback on hosted Render deployments.
+
+The bridge also requires:
+- `SUPABASE_URL=https://loskamhgxjmtxsblreqd.supabase.co`
+- `SUPABASE_ANON_KEY` set to this project's publishable key (the variable name is retained for compatibility; the value is not a service-role key).
+
+Do not put the database connection string or a Supabase secret/service-role key in any `VITE_` or `NEXT_PUBLIC_` variable.
 
 ## Encrypted provider backup
 
 The `user_provider_credentials` table stores only client-encrypted Gemini credentials. Encryption happens on the device with AES-256-GCM; the encryption key is derived from a user-held vault passphrase using PBKDF2-SHA-256 (310,000 iterations). The passphrase and plaintext Gemini key are never sent to Supabase. Users must retain the vault passphrase to restore a backup.
 
-The table has RLS enabled and grants authenticated users access only to rows where `user_id = auth.uid()`. Anonymous access is revoked. The local Gemini key is also stored in the desktop app's existing OS secure-storage path. Supabase access and refresh tokens are stored separately in the OS credential store, not browser `localStorage`. The custom OpenAI-compatible inference source settings are not synchronized or modified.
+The local Gemini key is also stored in the desktop app's OS secure-storage path. Custom OpenAI-compatible inference source settings are not synchronized or modified.
 
-## Database SQL
+## Applied migrations
 
-The applied migration is `supabase/migrations/20261229130520_user_encrypted_provider_credentials.sql`. The SQL below is the schema applied to the OpenUltron project:
-
-```sql
-create table if not exists public.user_provider_credentials (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  provider text not null check (provider in ('google-gemini')),
-  ciphertext text not null,
-  iv text not null,
-  salt text not null,
-  crypto_version integer not null default 1 check (crypto_version = 1),
-  updated_at timestamptz not null default now(),
-  primary key (user_id, provider)
-);
-
-alter table public.user_provider_credentials enable row level security;
-
-revoke all on table public.user_provider_credentials from anon;
-revoke all on table public.user_provider_credentials from authenticated;
-grant select, insert, update, delete on table public.user_provider_credentials to authenticated;
-
-create policy "Users manage only their own encrypted provider credentials"
-  on public.user_provider_credentials
-  for all
-  to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-```
-
-## Authentication
-
-The app offers optional email/password account creation and sign-in. If email confirmation is enabled in the Supabase Auth settings, new users must confirm their email before signing in. The app does not require an OpenUltron account for ordinary local inference.
+- `20261229130520_user_encrypted_provider_credentials.sql`
+- `20270101082716_gast_bridge_durable_oauth_store.sql`
+- `20270101082740_gast_bridge_foreign_key_indexes.sql`
+- `20270101082838_gast_user_data_and_rls.sql`
 
 ## Security notes
 
 - Never add a Supabase secret/service-role key to frontend code.
-- Do not store plaintext Gemini keys in Postgres.
-- The encrypted backup cannot be recovered if the vault passphrase is lost.
+- Do not store plaintext Gemini keys or raw OAuth bearer tokens in Postgres.
+- The encrypted provider backup cannot be recovered if its vault passphrase is lost.
 - The local OS secure store remains the source used by the local inference engine.
-- Supabase session tokens are kept in a separate OS credential-store entry; they are not persisted in browser storage.
 - Custom inference URL/model/engine/API-key settings remain local and separate.
+- User-data isolation must be re-tested with two real Auth accounts before public release.
