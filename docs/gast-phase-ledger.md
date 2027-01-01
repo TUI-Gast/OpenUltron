@@ -1,51 +1,58 @@
 # Gast Project Phase Ledger
 
-Last verified: 2027-01-01 00:17 Europe/Copenhagen
+Last verified: 2027-01-01 (Europe/Copenhagen)
 
 ## Repository and safety boundary
 
 - Repository: `TUI-Gast/OpenUltron`
 - Default branch: `main` (read-only for this workflow)
 - Active authorized feature branch: `feat/gast-universal-device-control`
-- Feature branch head at inspection: `ab09fb3e62993575538bd6bcb75129e0765bf97e`
-- Related review: [PR #34 — Gast resilient Gemini inference and configured provider fallback](https://github.com/TUI-Gast/OpenUltron/pull/34), open, draft, unmerged.
-- Related device-control review: [PR #33](https://github.com/TUI-Gast/OpenUltron/pull/33), open, draft, unmerged; it shares the feature branch.
-- No merge, production change, Render configuration change, or paid service action was performed.
+- Core-infrastructure changes were committed only to the feature branch.
+- PR #34 and PR #33 remain open/draft/unmerged.
+- No production deployment, Render environment change, merge, or paid service action was performed.
 
-## Phase status
+## Core infrastructure — implementation status
 
-| Phase | Status | Evidence / notes |
+| Work item | Status | Evidence / remaining work |
 |---|---|---|
-| Gemini temporary-failure resilience | Implemented; focused CI verified | `src/ultron/engine/cloud.py` contains transient 429/503 classification, bounded retry handling, and configured-provider fallback. |
-| Retry/fallback regression verification | Passed on isolated verification ref | GitHub Actions run [53050919959](https://github.com/TUI-Gast/OpenUltron/actions/runs/53050919959), commit `9ccc83f59da4c082f20e8a7246c79557b60a6684`: dependency installation, Ruff undefined-name/import check, and Gemini resilience pytest step all completed successfully. This validation commit is one commit ahead of the inspected feature head and is not a merge. |
-| Full repository CI/security gates | Partially blocked / failing | Run [53050920026](https://github.com/TUI-Gast/OpenUltron/actions/runs/53050920026): Rust, Windows, Python, Bandit and Semgrep jobs passed; locked Python dependency advisory audit and both Rust advisory audit jobs failed. Lint was skipped because the complete security audit did not pass. Do not weaken the audit policy or apply unreviewed dependency changes. |
-| Live Gemini / provider failover | Not verified | The regression tests are mocked. The live Render backend is documented as tracking `main`; no isolated feature backend was confirmed. Real-provider verification needs a separately configured isolated service and user-owned provider credentials. Never request or store credentials in chat or source. |
-| Gast ChatGPT MCP OAuth bridge | Existing implementation; next security review pending | OAuth 2.1 + PKCE, scoped `gast:chat`, revocation and storage behavior require a focused code/security review and regression tests before claiming end-to-end readiness. |
+| Supabase Auth | Existing implementation; live account test pending | Desktop account panel supports email/password sign-up, sign-in, refresh and sign-out. Gast OAuth consent validates sessions against Supabase `/auth/v1/user`. The project currently has zero Auth users, so a real sign-up/sign-in test has not yet been performed. |
+| Durable PostgreSQL | Database schema created | Supabase project `openultron` (`loskamhgxjmtxsblreqd`), PostgreSQL 17, EU Central. Added private `gast_bridge` schema with durable OAuth clients, requests, authorization codes and token tables. |
+| User-owned data | Schema created | Added `public.profiles`, `public.conversations`, and `public.messages`; messages use a composite foreign key to ensure their conversation belongs to the same user. |
+| RLS and grants | Configured and inspected | RLS enabled on `profiles`, `conversations`, `messages`, and existing `user_provider_credentials`. Policies scope rows to `auth.uid()`; client message inserts are restricted to role `user`. Anonymous table access is revoked. |
+| Private OAuth storage | Configured and inspected | `anon` and `authenticated` have no usage on `gast_bridge`; raw access/refresh tokens are not stored, only hashes. |
+| Database verification | SQL metadata checks passed | Confirmed all eight tables, RLS states, policy definitions and privilege boundaries. Supabase security/performance/health checks completed; no warning-or-higher findings. Informational unused-index notices are expected for newly created empty tables. |
+| Live backend connection | Blocked on secret configuration | The bridge requires `GAST_BRIDGE_DATABASE_URL` on hosted Render. The database schema is ready, but the backend connection string and required Supabase environment variables have not been verified on the Render feature service. Do not put database credentials in chat or source code. |
+| App-level conversation sync | Not implemented yet | Database tables are ready; the current chat UI still needs to read/write conversations and messages through authenticated Supabase requests or a trusted backend API. |
 
-## Preview state
+## Database migrations applied
 
-- Vercel project: `gast`
-- Latest inspected feature preview: [Gast preview](https://ultrone-git-feat-gast-universal-device-control-tui-gast.vercel.app)
-- Deployment ID: `dpl_DC9e3djgFk2r7hBAPtddKKouL1MM`
-- State: `READY`
-- Source branch / commit: `feat/gast-universal-device-control` / `ab09fb3e62993575538bd6bcb75129e0765bf97e`
-- This is a preview deployment; no production alias or production target was changed.
+- `20270101082716_gast_bridge_durable_oauth_store`
+- `20270101082740_gast_bridge_foreign_key_indexes`
+- `20270101082838_gast_user_data_and_rls`
 
-## Commands and checks
+These migration files and the updated setup guide are committed on `feat/gast-universal-device-control`. Existing `user_provider_credentials` migration remains unchanged.
 
-- GitHub repository metadata and branch refs inspected through the connected GitHub integration.
-- PR #34 metadata and patch inspected.
-- Dedicated Gemini workflow job list inspected: every listed job step completed successfully.
-- Main CI job list inspected: Python/Rust functional suites and Windows jobs succeeded; security audit failures remain as listed above.
-- Vercel deployment metadata inspected and confirmed `READY`.
-- No local shell/test execution was available in this run; only the remote GitHub Actions results above are reported as test evidence.
+## Required hosted backend configuration
 
-## Blockers and cautions
+The Render feature backend must receive the following values through its secret environment-variable settings:
 
-1. Live provider fallback requires an isolated backend and user-controlled secrets/configuration. Do not modify the live Render service that tracks `main`.
-2. The full CI security gate currently rejects Python and Rust locked dependencies. Investigate advisories and compatible fixes with evidence; do not suppress advisories or loosen expiry/policy.
-3. Do not merge either open draft PR, change `main`, deploy production, expose secrets, or spend money.
+- `GAST_BRIDGE_DATABASE_URL`: Supabase PostgreSQL direct or session-mode pooler connection string with SSL.
+- `SUPABASE_URL`: `https://loskamhgxjmtxsblreqd.supabase.co`.
+- `SUPABASE_ANON_KEY`: the Supabase publishable key (legacy variable name; do not use a service-role/secret key).
 
-## Next unfinished task
+The Render workspace was not selected in this run, so no Render environment variables were inspected or changed. The user must add the database URL privately in Render; never paste it into chat.
 
-Perform a focused security review of the Gast OAuth bridge implementation (`src/ultron/server/gast_bridge_oauth.py`, `src/ultron/server/gast_bridge_mcp.py`, and `tests/server/test_gast_bridge_oauth.py`). Trace authorization-code/PKCE binding, resource validation, scope enforcement, token hashing/rotation/revocation, database adapter behavior, and failure handling. Add only narrowly scoped tests or fixes on an isolated feature branch after confirming a concrete defect. Run the dedicated MCP connector workflow and record exact results. If a finding requires a secret, service setting, or user approval, stop that subtask and continue with another code-only review.
+## Previous Gast work and constraints
+
+- Gemini retry/fallback focused workflow passed previously on isolated verification commit `9ccc83f59da4c082f20e8a7246c79557b60a6684`.
+- Full repository dependency security audits previously failed on locked Python and Rust dependency advisories; do not suppress advisories or weaken the audit.
+- Live Gemini/provider fallback remains unverified.
+- Keep `main`, production, PR #34 and PR #33 untouched. Do not spend money or expose credentials.
+
+## Next unfinished tasks
+
+1. Configure the Render feature backend with the three required environment variables, using the Supabase publishable key and a private PostgreSQL connection string.
+2. Verify the hosted bridge can connect to PostgreSQL and that OAuth client registration persists across service restarts.
+3. Create two test Auth accounts and verify cross-user isolation for profiles, conversations and messages.
+4. Connect Gast's chat UI to the new durable conversation/message tables.
+5. Run the focused backend and frontend tests, then update this ledger with exact evidence.
