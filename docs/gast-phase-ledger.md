@@ -62,3 +62,19 @@ Perform a focused security review of the Gast OAuth bridge implementation (`src/
 - Verification status: source edits committed; CI result pending. No local test runner was available through this GitHub-only execution path. Do not mark the fix verified until the dedicated workflow succeeds.
 - OAuth implementation status: security fix pending CI; end-to-end hosted OAuth remains unverified because no isolated hosted auth/database service is confirmed.
 - Next task: inspect the dedicated workflow run for this branch, fix any reported test/lint/format failures on this same isolated branch, then continue review of hosted Postgres behavior and MCP request-size/notification handling.
+
+
+## OAuth token-family fix — final code state for this run
+
+- Isolated branch: `security/gast-oauth-token-family-revocation`, created from `feat/gast-universal-device-control`.
+- OAuth implementation commit: `365c8364ac480f081a442d84f3bff3baffa5f4ab`.
+- Regression test commit: `f881b8274ee5ba51ee21d4ccf86cc91bac9da21b`.
+- Workflow trigger commit: `38a129bce19806c12286bc1b53cb221688f4acb7`.
+- Ledger update commit: `f9d9a61b31742e3743b69f58f51bf1288579f556`.
+- Follow-up transaction fix commit: `2e6efdc6bbb3b37dd8c23372a5b07058dbdcd2ff`.
+- The follow-up ensures family-revocation writes commit before the replay error is raised; raising inside the transaction context would otherwise roll the revocation back.
+- Regression tests now assert that explicit revocation invalidates the paired refresh token and that reuse of a rotated refresh token invalidates the active descendant access and refresh tokens.
+- GitHub Actions lookup for the final source commit with event `push` returned no workflow runs. This is **not a passing test result**. The workflow file includes the isolated branch in its push filter, but execution remains unverified.
+- No local Python test runner was available in this GitHub connector-only run. No local test result is claimed.
+- Current source commit: `2e6efdc6bbb3b37dd8c23372a5b07058dbdcd2ff`. The final ledger commit below supersedes it as branch HEAD after this update.
+- Next task: obtain an actual dedicated Gast MCP workflow run for this isolated branch and resolve any failures; then review remaining OAuth/MCP hardening and hosted PostgreSQL behavior. Do not deploy or merge.
