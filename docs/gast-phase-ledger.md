@@ -34,11 +34,9 @@ These migration files and the updated setup guide are committed on `feat/gast-un
 
 ## CI status
 
-The latest feature-branch CI runs were started for commit `8f5948b77adda41d00fa64d1ab311bb041404881`:
-- [Frontend CI](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346285) — in progress at last check.
-- [Ronja Brain controlled experiments](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346194) — in progress at last check.
-
-Do not claim these runs passed until their final conclusions are available.
+For feature-branch commit `8f5948b77adda41d00fa64d1ab311bb041404881`:
+- [Frontend CI](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346285) — **passed**.
+- [Ronja Brain controlled experiments](https://github.com/TUI-Gast/OpenUltron/actions/runs/53113346194) — **failed before running tests** because the workflow references missing file `tests/learning/test_ronja_brain.py` (pytest exit code 4). This is a pre-existing workflow/test-path issue, not a database migration test failure. It remains open and should be fixed separately without weakening checks.
 
 ## Required hosted backend configuration
 
@@ -63,4 +61,4 @@ The Render workspace was not selected in this run, so no Render environment vari
 2. Verify the hosted bridge can connect to PostgreSQL and that OAuth client registration persists across service restarts.
 3. Create two test Auth accounts and verify cross-user isolation for profiles, conversations and messages.
 4. Connect Gast's chat UI to the new durable conversation/message tables.
-5. Confirm the current CI runs, then run the focused backend and frontend tests and update this ledger with exact evidence.
+5. Run the focused backend and frontend tests and update this ledger with exact evidence.
