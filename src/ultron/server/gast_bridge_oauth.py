@@ -439,6 +439,8 @@ def create_gast_bridge_router() -> APIRouter:
             )
         if grant == "refresh_token":
             refresh = form.get("refresh_token", "")
+            replay_detected = False
+            response_payload = None
             with _database() as db:
                 db.execute("BEGIN IMMEDIATE")
                 row = db.execute("SELECT * FROM oauth_tokens WHERE token_hash=? AND token_type='refresh'", (_digest(refresh),)).fetchone()
@@ -446,27 +448,37 @@ def create_gast_bridge_router() -> APIRouter:
                     raise HTTPException(status_code=400, detail="Refresh token is invalid, expired, or revoked.")
                 family_hash = row["parent_hash"] or row["token_hash"]
                 if row["revoked"]:
-                    # Reuse of a rotated refresh token signals possible theft.
-                    # Revoke every token issued in this authorization family.
+                    # Commit family revocation before returning the reuse error.
                     db.execute(
                         "UPDATE oauth_tokens SET revoked=1 WHERE token_hash=? OR parent_hash=?",
                         (family_hash, family_hash),
                     )
-                    raise HTTPException(status_code=400, detail="Refresh token reuse detected; authorization was revoked.")
-                db.execute("UPDATE oauth_tokens SET revoked=1 WHERE token_hash=?", (_digest(refresh),))
-                access = secrets.token_urlsafe(40)
-                new_refresh = secrets.token_urlsafe(48)
-                now = int(time.time())
-                db.execute(
-                    "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
-                    (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL, family_hash),
-                )
-                db.execute(
-                    "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
-                    (_digest(new_refresh), "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL, family_hash),
-                )
+                    replay_detected = True
+                else:
+                    db.execute("UPDATE oauth_tokens SET revoked=1 WHERE token_hash=?", (_digest(refresh),))
+                    access = secrets.token_urlsafe(40)
+                    new_refresh = secrets.token_urlsafe(48)
+                    now = int(time.time())
+                    db.execute(
+                        "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
+                        (_digest(access), "access", client_id, row["user_id"], row["scope"], now + _ACCESS_TTL, family_hash),
+                    )
+                    db.execute(
+                        "INSERT INTO oauth_tokens VALUES(?,?,?,?,?,?,0,?)",
+                        (_digest(new_refresh), "refresh", client_id, row["user_id"], row["scope"], now + _REFRESH_TTL, family_hash),
+                    )
+                    response_payload = {
+                        "access_token": access,
+                        "token_type": "Bearer",
+                        "expires_in": _ACCESS_TTL,
+                        "refresh_token": new_refresh,
+                        "scope": row["scope"],
+                        "resource": resource,
+                    }
+            if replay_detected:
+                raise HTTPException(status_code=400, detail="Refresh token reuse detected; authorization was revoked.")
             return JSONResponse(
-                {"access_token": access, "token_type": "Bearer", "expires_in": _ACCESS_TTL, "refresh_token": new_refresh, "scope": row["scope"], "resource": resource},
+                response_payload,
                 headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
             )
         raise HTTPException(status_code=400, detail="Unsupported grant_type.")
