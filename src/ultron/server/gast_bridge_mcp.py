@@ -108,6 +108,10 @@ async def _ask_gast(request: Request, arguments: dict[str, Any]) -> dict[str, An
     message = arguments.get("message")
     if not isinstance(message, str) or not message.strip() or len(message) > 20000:
         raise ValueError("message must contain between 1 and 20,000 characters")
+    if getattr(request.app.state, "engine", None) is None:
+        raise RuntimeError(
+            "Gast is connected, but no inference provider is configured on this backend."
+        )
 
     raw_context = arguments.get("context", [])
     if not isinstance(raw_context, list) or len(raw_context) > 20:
