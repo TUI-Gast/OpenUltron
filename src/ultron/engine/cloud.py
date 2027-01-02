@@ -5,6 +5,7 @@ OpenAI, Anthropic, Google, MiniMax, DeepSeek, and Atlas Cloud API backends.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -269,6 +270,24 @@ def _chat_completion_with_temperature_retry(
             create_kwargs.pop("temperature", None)
             return client.chat.completions.create(**create_kwargs)
         raise
+
+
+def _is_transient_google_error(exc: Exception) -> bool:
+    """Return True only for Gemini rate-limit or temporary-unavailability errors."""
+    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    try:
+        if int(status) in (429, 503):
+            return True
+    except (TypeError, ValueError):
+        pass
+    message = str(exc).lower()
+    return (
+        "429" in message
+        or "503" in message
+        or "resource_exhausted" in message
+        or "too many requests" in message
+        or "service unavailable" in message
+    )
 
 
 def estimate_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
@@ -1298,8 +1317,214 @@ class CloudEngine(InferenceEngine):
         if _is_anthropic_model(model):
             return self._generate_anthropic(messages, **kw)
         if _is_google_model(model):
-            return self._generate_google(messages, **kw)
+            try:
+                return self._generate_google_with_retry(messages, **kw)
+            except Exception as exc:
+                if not _is_transient_google_error(exc):
+                    raise
+                return self._generate_configured_fallback(messages, **kw)
         return self._generate_openai(messages, **kw)
+
+    def _generate_google_with_retry(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Retry Gemini 429/503 responses at most twice after the first attempt."""
+        for attempt in range(3):
+            try:
+                return self._generate_google(
+                    messages,
+                    model=model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                )
+            except Exception as exc:
+                if not _is_transient_google_error(exc) or attempt == 2:
+                    raise
+                delay = 0.5 * (2**attempt)
+                logger.warning(
+                    "Gemini temporarily unavailable (attempt %s/3); retrying in %.1fs",
+                    attempt + 1,
+                    delay,
+                )
+                time.sleep(delay)
+        raise EngineConnectionError("Gast could not reach Gemini. Please try again shortly.")
+
+    def _generate_configured_fallback(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Try only alternate providers whose clients are already configured.
+
+        A successful completion is the availability check: a configured key
+        alone does not guarantee that the provider/model is currently usable.
+        """
+        fallback_attempts = []
+        if self._openai_client is not None:
+            fallback_attempts.append(
+                ("OpenAI", self._generate_openai, "gpt-4o-mini")
+            )
+        if self._anthropic_client is not None:
+            fallback_attempts.append(
+                ("Anthropic", self._generate_anthropic, "claude-haiku-4-5")
+            )
+        if self._openrouter_client is not None:
+            fallback_attempts.append(
+                ("OpenRouter", self._generate_openrouter, "openrouter/auto")
+            )
+        if self._atlascloud_client is not None:
+            fallback_attempts.append(
+                ("Atlas Cloud", self._generate_atlascloud, "atlascloud/openai/gpt-4.1-mini")
+            )
+        if self._minimax_client is not None:
+            fallback_attempts.append(
+                ("MiniMax", self._generate_minimax, "MiniMax-M2.5")
+            )
+        if self._deepseek_client is not None:
+            fallback_attempts.append(
+                ("DeepSeek", self._generate_deepseek, "deepseek-v4-flash")
+            )
+
+        for provider, generate_fn, fallback_model in fallback_attempts:
+            try:
+                result = generate_fn(
+                    messages,
+                    model=fallback_model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                )
+                result["fallback_provider"] = provider
+                result["fallback_from_model"] = model
+                logger.warning("Gemini unavailable; Gast used configured %s fallback", provider)
+                return result
+            except Exception:
+                logger.warning(
+                    "Configured %s fallback was unavailable; trying next provider",
+                    provider,
+                    exc_info=True,
+                )
+
+        raise EngineConnectionError(
+            "Gast's AI service is temporarily busy. Gemini could not respond, "
+            "and no configured backup provider is currently available. "
+            "Please try again in a little while."
+        )
+
+    async def _stream_google_with_retry(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Retry Gemini stream startup failures; never switch providers mid-answer."""
+        for attempt in range(3):
+            yielded = False
+            try:
+                async for token in self._stream_google(
+                    messages,
+                    model=model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                ):
+                    yielded = True
+                    yield token
+                return
+            except Exception as exc:
+                if yielded or not _is_transient_google_error(exc) or attempt == 2:
+                    if not yielded and _is_transient_google_error(exc):
+                        async for token in self._stream_configured_fallback(
+                            messages,
+                            model=model,
+                            temperature=temperature,
+                            max_tokens=max_tokens,
+                            **kwargs,
+                        ):
+                            yield token
+                        return
+                    raise
+                delay = 0.5 * (2**attempt)
+                logger.warning(
+                    "Gemini stream temporarily unavailable (attempt %s/3); retrying in %.1fs",
+                    attempt + 1,
+                    delay,
+                )
+                await asyncio.sleep(delay)
+
+    async def _stream_configured_fallback(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Use a configured backup only if it can start a real completion."""
+        attempts = []
+        if self._openai_client is not None:
+            attempts.append(("OpenAI", self._stream_openai, "gpt-4o-mini"))
+        if self._anthropic_client is not None:
+            attempts.append(("Anthropic", self._stream_anthropic, "claude-haiku-4-5"))
+        if self._openrouter_client is not None:
+            attempts.append(("OpenRouter", self._stream_openrouter, "openrouter/auto"))
+        if self._atlascloud_client is not None:
+            attempts.append(
+                ("Atlas Cloud", self._stream_atlascloud, "atlascloud/openai/gpt-4.1-mini")
+            )
+        if self._minimax_client is not None:
+            attempts.append(("MiniMax", self._stream_minimax, "MiniMax-M2.5"))
+        if self._deepseek_client is not None:
+            attempts.append(("DeepSeek", self._stream_deepseek, "deepseek-v4-flash"))
+
+        for provider, stream_fn, fallback_model in attempts:
+            emitted = False
+            try:
+                async for token in stream_fn(
+                    messages,
+                    model=fallback_model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
+                ):
+                    if not emitted:
+                        logger.warning(
+                            "Gemini unavailable; Gast used configured %s streaming fallback",
+                            provider,
+                        )
+                        emitted = True
+                    yield token
+                if emitted:
+                    return
+            except Exception:
+                if emitted:
+                    raise
+                logger.warning(
+                    "Configured %s streaming fallback was unavailable; trying next provider",
+                    provider,
+                    exc_info=True,
+                )
+
+        raise EngineConnectionError(
+            "Gast's AI service is temporarily busy. Gemini could not respond, "
+            "and no configured backup provider is currently available. "
+            "Please try again in a little while."
+        )
 
     async def stream(
         self,
@@ -1335,7 +1560,7 @@ class CloudEngine(InferenceEngine):
             async for token in self._stream_anthropic(messages, **kw):
                 yield token
         elif _is_google_model(model):
-            async for token in self._stream_google(messages, **kw):
+            async for token in self._stream_google_with_retry(messages, **kw):
                 yield token
         else:
             async for token in self._stream_openai(messages, **kw):

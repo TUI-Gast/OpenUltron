@@ -1,0 +1,52 @@
+name: Gast MCP Connector Tests
+
+on:
+  push:
+    branches:
+      - feat/gast-universal-device-control
+    paths:
+      - "src/ultron/server/gast_bridge_*.py"
+      - "tests/server/test_gast_bridge_oauth.py"
+      - ".github/workflows/gast-mcp-connector.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/ultron/server/gast_bridge_*.py"
+      - "tests/server/test_gast_bridge_oauth.py"
+      - ".github/workflows/gast-mcp-connector.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gast-mcp-connector-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Install project dependencies
+        run: uv sync --extra dev --extra server --extra inference-cloud
+
+      - name: Lint connector files
+        run: uv run ruff check src/ultron/server/gast_bridge_mcp.py src/ultron/server/gast_bridge_oauth.py tests/server/test_gast_bridge_oauth.py
+
+      - name: Check formatting
+        run: uv run ruff format --check src/ultron/server/gast_bridge_mcp.py src/ultron/server/gast_bridge_oauth.py tests/server/test_gast_bridge_oauth.py
+
+      - name: Run connector regression tests
+        run: uv run pytest tests/server/test_gast_bridge_oauth.py -q --tb=short
