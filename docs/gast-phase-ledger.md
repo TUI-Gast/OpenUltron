@@ -69,3 +69,38 @@ The Render workspace was not selected in this run, so no Render environment vari
 4. Create two test Auth accounts and verify cross-user isolation for profiles, conversations and messages.
 5. Connect Gast's chat UI to the new durable conversation/message tables.
 6. Fix the existing connector lint and workflow test-path failures, then rerun the focused tests.
+
+
+## 2027-01-02 session handover — Phase 1 Gemini verification
+
+### Repository and branch safety
+- Canonical repository is now `TUI-Gast/Gast`; the former URL `TUI-Gast/OpenUltron` redirects to it.
+- Authorized branch: `feat/gast-universal-device-control`, head at session start: `3917717f7bcef379926712f696e3b57618e02cd1`.
+- PR #33 (Universal Device Control) and PR #34 (Gemini resilience/fallback) are open, draft, and unmerged. PR #34's head is the authorized feature branch. No main/production changes or deployment actions were made in this session.
+
+### Gemini 429/503 resilience — code and CI evidence
+- `src/ultron/engine/cloud.py` contains bounded retry handling for Gemini 429/503: at most three attempts with 0.5s and 1.0s waits.
+- Standard generation and the basic streaming path retry transient failures, then try only alternate providers whose clients are already configured. A fallback is accepted only after it returns a completion; otherwise Gast returns a user-facing temporary-unavailability error.
+- `tests/engine/test_gemini_resilience.py` covers transient detection, non-transient errors, three-attempt retry behavior, configured OpenAI fallback, no-backup behavior, streaming fallback, and refusal to switch provider after partial streamed output.
+- Focused GitHub Actions workflow `Gast Gemini Resilience Tests` passed on verification commit `9ccc83f59da4c082f20e8a7246c79557b60a6684` (push run 53050902135 and PR run 53050919959). The comparison against feature head `3917717f7bcef379926712f696e3b57618e02cd1` showed the only file difference was the added CI workflow. This is unit/regression evidence, not proof of a live Gemini response.
+- Open review item: `CloudEngine.stream_full()` dispatches Gemini directly to `_stream_full_google()`; the current retry/fallback wrappers and tests cover `generate()` and `stream()`, not this full tool-call streaming path. Add targeted coverage and safe handling before declaring all streaming paths complete.
+
+### Live feature backend — blocked, not verified
+- Render service `gast-feature-backend` (`srv-dcrcg3v40ujc73bvp3vg`) is configured to track `feat/gast-universal-device-control`, uses the free plan, and starts the cloud engine with model `gemini-2.5-flash`. Its build installs the Google inference extra.
+- Render's service-level environment-variable name listing includes `OPENJARVIS_API_KEY`, `OPENJARVIS_HOME`, `OPENJARVIS_PHONE_KEY`, `OPENJARVIS_PHONE_LINK_DISABLED`, `SUPABASE_URL`, and `SUPABASE_ANON_KEY`, but does not list `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or alternate-provider key names. The listing omits variables inherited from linked environment groups, so those groups must be checked privately before concluding no provider key exists.
+- Render application/request logs returned no records for 2027-01-02 01:30–01:58 UTC. The public health URL could not be fetched through the available web reader. No authenticated inference request was made because the provider key value is not available to the agent and must not be copied into chat.
+- **Phase 1 task 1.2 remains incomplete:** no real response from `gemini-2.5-flash` has been verified, and no configured backup provider has been confirmed. Do not mark Phase 1 complete or advance the roadmap.
+
+### PR #13 and PR #10 tracking
+- PR #13 remains open/draft/unmerged. Its independent validation PR #16 has a successful run (run 52710997045): dependency install, frontend build, and automatic-learning tests all passed. This is separate CI evidence; PR #13's own description still says its tests were not run in that environment.
+- PR #10 remains open/draft/unmerged. At its head commit `f12f80b2d4df8ffc5d9a16990a2667cabbf0c57d`, the Windows ARM64 desktop validation passed, while frontend npm audit and Python/Rust dependency advisory checks failed. The Python audit specifically reported `pyarrow==23.0.1` / `GHSA-9v8h-qqgm-4m35`.
+- On the later Universal Device Control head `3917717f7bcef379926712f696e3b57618e02cd1`, the Windows ARM64 job failed at the backend verification step because `uv.lock` needed updating while `--locked` was supplied; the native ARM64 installer steps were skipped. The Python/Rust dependency audits also remain failing. Treat this as a lockfile consistency blocker, not evidence of an ARM64 hardware incompatibility.
+- The latest Gast MCP connector workflow failed at Ruff lint with 90 E501/E402 findings; formatting and connector regression-test steps were skipped. Do not weaken lint or security gates.
+
+### Browser/local-training separation
+- Preserve the existing separation: browser conversation-learning queue remains local and consent-gated; training does not run inside chat requests; no cloud upload or automatic adapter promotion. The desktop/local worker and reviewed, versioned training workflow remain separate work.
+
+### Exact next task
+1. The user must privately inspect the Render service's linked environment groups and confirm whether a Gemini provider key is configured. If absent, add `GEMINI_API_KEY` or `GOOGLE_API_KEY` directly in the Render Dashboard for `gast-feature-backend`; never paste the secret into chat or commit it.
+2. Once the key is configured, perform one authenticated live request to `gemini-2.5-flash` against the isolated feature backend and record only sanitized status/model/result evidence. Check configured backup keys only if they already exist.
+3. Add retry/fallback tests for `stream_full()`, then rerun the focused Gemini workflow. Only after live communication is verified may Phase 1 be completed and the next roadmap item started.
