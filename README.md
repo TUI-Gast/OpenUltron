@@ -11,7 +11,6 @@
 ### 📖 Setup guides: [💻 PC guide](docs/getting-started/voice-assistant.md) · [💻 Linux Desktop & Chromebook PWA (no Linux)](docs/getting-started/linux-and-chromebook-desktop.md) · [📱 Android guide](docs/getting-started/android.md)
 
 | 💻 **On your PC** | 📱 **On your phone** |
-| :---: | :---: |
 | <img src="assets/pilot-demo.gif" alt="Pilot on Windows: an AI cursor clicks Calculator's buttons by itself and gets 42, then 56" width="400"> | <img src="assets/android-pilot.webp" alt="Pilot on Android, two real runs on a demo page: it scrolls and likes two posts, and it writes a comment and asks before posting it" width="330"> |
 | *"Pilot mode. Add 12 and 30."* Then: *"Now multiply 7 by 8."*<br>An AI cursor clicks it all. Nobody touches the mouse. | *"Scroll down to Sam's post and like it."*<br>It scrolls and taps by itself.<br>Before it posts a comment, it asks **Yes or No**. |
 
@@ -498,9 +497,6 @@ Gast is free and always will be. If it saves you time, a ⭐ on GitHub helps oth
 
 <div align="center">
 
-| From India · UPI | Outside India · USDT (ERC-20) |
-| :---: | :---: |
-| <img src="assets/donate-upi.png" alt="UPI QR code" width="180"> | <img src="assets/donate-usdt-erc20.png" alt="QR code for the USDT (ERC-20) donation address" width="180"> |
 | `openultron@ybl` · scan with any UPI app | `0x0FCC9898c5b9a3AC2961a05bAcd983405F3Bc584` |
 
 </div>
