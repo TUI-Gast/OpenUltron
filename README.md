@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/ultron-banner.png" alt="Gast: the glowing red neural orb next to the word Gast" width="820">
+<img src="assets/gast-banner.svg" alt="Gast: a glowing red neural orb and Gast wordmark" width="820">
 
 # Talk to your PC or your phone. It answers. Then it does the work.
 
