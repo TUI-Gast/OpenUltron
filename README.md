@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/Gast-banner.png" alt="Gast: the glowing red neural orb next to the word Gast" width="820">
+<img src="assets/ultron-banner.png" alt="Gast: the glowing red neural orb next to the word Gast" width="820">
 
 # Talk to your PC or your phone. It answers. Then it does the work.
 
@@ -97,7 +97,7 @@ You can use either one alone. If you have both, [link them](#pc-and-phone-togeth
 - **The looks.** A floating orb on your desktop and a full-screen HUD. Prefer a face? Say *"humanoid mode"*.
 
 <div align="center">
-<img src="assets/Gast-looks.png" alt="The Gast HUD on the PC: the red neural orb on the left, the humanoid Sentinel hologram on the right" width="820">
+<img src="assets/ultron-looks.png" alt="The Gast HUD on the PC: the red neural orb on the left, the humanoid Sentinel hologram on the right" width="820">
 </div>
 
 ### 📱 On the phone
