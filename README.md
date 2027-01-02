@@ -40,7 +40,7 @@
 
 📖 **Step by step, with help for common problems: [PC guide](docs/getting-started/voice-assistant.md) · [Android guide](docs/getting-started/android.md)**
 
-You can use either one alone. If you have both, [link them](#pc-and-phone-together) with a QR code.
+You can use either one alone. If you have both, [link them](#pc-and-phone-together) using the PC address and pairing key.
 
 ---
 
@@ -122,7 +122,7 @@ You can use either one alone. If you have both, [link them](#pc-and-phone-togeth
 
 ## PC and phone together
 
-Scan a QR code once, and the phone uses your PC's AI, its tools and its voice, with one shared chat history. Ask about your calendar from the kitchen, and the PC looks it up. When the PC is off, the phone carries on by itself and adds its chats to the history later.
+Enter the PC address and pairing key on the phone to link them. The phone can then use your PC's AI, tools and voice, with one shared chat history. When the PC is off, the phone carries on by itself and adds its chats to the history later.
 
 The link runs over [Tailscale](https://tailscale.com), so only your own devices can reach your PC. [How to link them](docs/getting-started/android.md#5-link-your-pc).
 
