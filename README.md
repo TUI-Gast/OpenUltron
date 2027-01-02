@@ -531,7 +531,7 @@ Gast would not exist without **[OpenJarvis](https://github.com/open-jarvis/OpenJ
 
 **What Gast adds:** the voice assistant layer, the Android app and Pilot: desktop orb and tray app, offline "Gast" wake word, the holographic HUD, Pilot mode, the OmniRoute free-model engine with local fallback, the assistant brain and its tools (PC, browser, desktop control, reminders, calendar, Gmail, screen reading), the Gast voice, Telegram voice notes, secret redaction for assistant tool output, and telemetry removal.
 
-Gast is a derivative work used under the [Apache License 2.0](LICENSE); the original copyright notice is kept and attribution is in [NOTICE](NOTICE). Project site: [openjarvis.stanford.edu](https://openjarvis.stanford.edu/). If you use the framework in research, please cite the original paper:
+Gast is a derivative work used under the [Apache License 2.0](LICENSE); the original copyright notice is kept and attribution is in [NOTICE](NOTICE). Project site: [Gast](https://tui-gast.vercel.app/). If you use the framework in research, please cite the original paper:
 
 ```bibtex
 @misc{saadfalcon2026openjarvispersonalaipersonal,
