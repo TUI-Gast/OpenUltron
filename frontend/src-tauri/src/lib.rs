@@ -2300,6 +2300,45 @@ fn secure_store_set(key_name: &str, key_value: &str) -> Result<(), String> {
         .map_err(|err| format!("Failed to save {} in secure key storage: {}", key_name, err))
 }
 
+// Supabase refresh/access tokens are stored separately from provider API keys.
+const SUPABASE_SESSION_SERVICE: &str = "OpenUltron Supabase Session";
+
+fn read_supabase_session_secure() -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new(SUPABASE_SESSION_SERVICE, "session")
+        .map_err(|err| format!("Failed to open Supabase session storage: {}", err))?;
+    match entry.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(err) => Err(format!("Failed to read Supabase session: {}", err)),
+    }
+}
+
+fn write_supabase_session_secure(session: Option<&str>) -> Result<(), String> {
+    let entry = keyring::Entry::new(SUPABASE_SESSION_SERVICE, "session")
+        .map_err(|err| format!("Failed to open Supabase session storage: {}", err))?;
+    match session {
+        Some(value) => {
+            if value.len() > 16 * 1024 {
+                return Err("Supabase session payload is too large.".into());
+            }
+            let parsed: serde_json::Value = serde_json::from_str(value)
+                .map_err(|_| "Supabase session payload is invalid.".to_string())?;
+            if parsed.get("access_token").and_then(|v| v.as_str()).is_none()
+                || parsed.get("refresh_token").and_then(|v| v.as_str()).is_none()
+                || parsed.get("user").and_then(|v| v.get("id")).and_then(|v| v.as_str()).is_none()
+            {
+                return Err("Supabase session payload is incomplete.".into());
+            }
+            entry.set_password(value)
+                .map_err(|err| format!("Failed to save Supabase session securely: {}", err))
+        }
+        None => match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(format!("Failed to remove Supabase session: {}", err)),
+        },
+    }
+}
+
 trait InferenceCredentialStore: Send + Sync {
     fn get(&self, key_name: &str) -> Result<Option<String>, String>;
     fn set(&self, key_name: &str, key_value: &str) -> Result<(), String>;
@@ -2474,6 +2513,18 @@ async fn get_cloud_key_status() -> Result<serde_json::Value, String> {
         })
         .collect();
     Ok(serde_json::json!(status))
+}
+
+/// Read the optional Supabase account session from the OS credential store.
+#[tauri::command]
+async fn get_supabase_session() -> Result<Option<String>, String> {
+    read_supabase_session_secure()
+}
+
+/// Persist or clear the Supabase account session in the OS credential store.
+#[tauri::command]
+async fn set_supabase_session(session: Option<String>) -> Result<(), String> {
+    write_supabase_session_secure(session.as_deref())
 }
 
 /// Return the current inference-source config for the Settings UI.
@@ -3499,6 +3550,8 @@ pub fn run() {
             delete_ollama_model,
             save_cloud_key,
             get_cloud_key_status,
+            get_supabase_session,
+            set_supabase_session,
             get_inference_source,
             set_inference_source,
             toggle_overlay,

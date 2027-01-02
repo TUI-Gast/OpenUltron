@@ -95,6 +95,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
         endpoints. This only applies when an API key is configured at all, so
         keyless local use is unchanged.
         """
+        # The Gast bridge validates its own short-lived OAuth bearer tokens.
+        # Do not force the legacy server API key onto these OAuth resources.
+        if path.startswith("/v1/bridge/"):
+            return False
         return (
             path.startswith("/v1/")
             or path.startswith("/api/")

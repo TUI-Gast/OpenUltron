@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // authHeaders) that source the key and build the header.
 
 const SETTINGS_KEY = 'openjarvis-settings';
+const BROWSER_API_BASE = 'https://ronja-ai-gateway.qurix-ai.workers.dev';
 const fetchMock = vi.fn<typeof fetch>();
 
 // Minimal in-memory localStorage stub so the helpers can run under node
@@ -148,7 +149,7 @@ describe('tool credentials', () => {
       TAVILY_API_KEY: true,
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      '/v1/tools/web_search/credentials/status',
+      `${BROWSER_API_BASE}/v1/tools/web_search/credentials/status`,
       { headers: {} },
     );
   });
@@ -161,7 +162,7 @@ describe('tool credentials', () => {
       TAVILY_API_KEY: 'tvly-test',
     });
 
-    expect(fetchMock).toHaveBeenCalledWith('/v1/tools/web_search/credentials', {
+    expect(fetchMock).toHaveBeenCalledWith(`${BROWSER_API_BASE}/v1/tools/web_search/credentials`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ TAVILY_API_KEY: 'tvly-test' }),
@@ -175,7 +176,7 @@ describe('tool credentials', () => {
     await deleteToolCredential('web_search', 'TAVILY_API_KEY');
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/v1/tools/web_search/credentials/TAVILY_API_KEY',
+      `${BROWSER_API_BASE}/v1/tools/web_search/credentials/TAVILY_API_KEY`,
       { method: 'DELETE', headers: {} },
     );
   });

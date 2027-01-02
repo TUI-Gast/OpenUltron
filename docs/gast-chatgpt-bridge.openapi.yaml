@@ -1,0 +1,286 @@
+openapi: 3.1.0
+info:
+  title: Gast Bridge API
+  version: 0.2.0
+  description: OAuth 2.1 + PKCE interface for secure ChatGPT-to-Gast communication.
+servers:
+  - url: https://gast-feature-backend.onrender.com
+    description: Isolated feature environment; not production.
+security:
+  - OAuth2: [gast:chat]
+paths:
+  /oauth/register:
+    post:
+      operationId: registerGastBridgeClient
+      security: []
+      summary: Dynamically register a public PKCE client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                client_name: { type: string, maxLength: 100 }
+                redirect_uris:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { type: string, format: uri }
+                token_endpoint_auth_method: { type: string, const: none }
+                grant_types:
+                  type: array
+                  items: { type: string, enum: [authorization_code, refresh_token] }
+                response_types:
+                  type: array
+                  items: { type: string, enum: [code] }
+      responses:
+        "200":
+          description: Public OAuth client registration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, redirect_uris, token_endpoint_auth_method]
+                properties:
+                  client_id: { type: string }
+                  client_name: { type: string }
+                  redirect_uris: { type: array, items: { type: string } }
+                  token_endpoint_auth_method: { type: string }
+  /oauth/authorize:
+    get:
+      operationId: authorizeGastBridgeClient
+      security: []
+      summary: Start the Gast account sign-in and consent flow
+      parameters:
+        - { name: response_type, in: query, required: true, schema: { type: string, const: code } }
+        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string, format: uri } }
+        - { name: scope, in: query, required: false, schema: { type: string, default: gast:chat } }
+        - { name: state, in: query, required: true, schema: { type: string, minLength: 16 } }
+        - { name: code_challenge, in: query, required: true, schema: { type: string } }
+        - { name: code_challenge_method, in: query, required: true, schema: { type: string, const: S256 } }
+      responses:
+        "200": { description: Gast sign-in and consent page, content: { text/html: { schema: { type: string } } } }
+        "400": { description: Invalid client, redirect URI, state, or PKCE request }
+  /oauth/approve:
+    post:
+      operationId: approveGastBridgeConnection
+      security:
+        - GastSupabaseSession: []
+      summary: Approve or deny a pending connection after Gast account sign-in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transaction_id, approved]
+              properties:
+                transaction_id: { type: string }
+                approved: { type: boolean }
+      responses:
+        "200":
+          description: URL to return the browser to the registered ChatGPT redirect URI
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirect_url]
+                properties:
+                  redirect_url: { type: string, format: uri }
+        "401": { description: Invalid or expired Gast account session }
+  /oauth/token:
+    post:
+      operationId: exchangeGastOAuthToken
+      security: []
+      summary: Exchange a one-time code or rotate a refresh token
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id]
+              properties:
+                grant_type: { type: string, enum: [authorization_code, refresh_token] }
+                client_id: { type: string }
+                code: { type: string }
+                redirect_uri: { type: string, format: uri }
+                code_verifier: { type: string, minLength: 43, maxLength: 128 }
+                refresh_token: { type: string }
+      responses:
+        "200":
+          description: Short-lived access token and rotating refresh token
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, refresh_token, scope]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, const: Bearer }
+                  expires_in: { type: integer }
+                  refresh_token: { type: string }
+                  scope: { type: string }
+        "400": { description: Invalid grant, client, redirect URI, or PKCE verifier }
+  /oauth/revoke:
+    post:
+      operationId: revokeGastOAuthToken
+      security: []
+      summary: Revoke an access or refresh token
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        "200": { description: Revocation accepted }
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: getOAuthAuthorizationServerMetadata
+      security: []
+      summary: OAuth authorization-server metadata (RFC 8414)
+      responses:
+        "200":
+          description: Authorization server metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issuer, authorization_endpoint, token_endpoint, response_types_supported, code_challenge_methods_supported]
+                properties:
+                  issuer: { type: string, format: uri }
+                  authorization_endpoint: { type: string, format: uri }
+                  token_endpoint: { type: string, format: uri }
+                  registration_endpoint: { type: string, format: uri }
+                  revocation_endpoint: { type: string, format: uri }
+                  response_types_supported: { type: array, items: { type: string, enum: [code] } }
+                  grant_types_supported: { type: array, items: { type: string, enum: [authorization_code, refresh_token] } }
+                  token_endpoint_auth_methods_supported: { type: array, items: { type: string, enum: [none] } }
+                  code_challenge_methods_supported: { type: array, items: { type: string, enum: [S256] } }
+                  scopes_supported: { type: array, items: { type: string } }
+  /.well-known/oauth-protected-resource:
+    get:
+      operationId: getProtectedResourceMetadata
+      security: []
+      summary: Protected-resource metadata (RFC 9728)
+      responses:
+        "200":
+          description: Resource metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resource: { type: string, format: uri }
+                  authorization_servers: { type: array, items: { type: string, format: uri } }
+                  scopes_supported: { type: array, items: { type: string } }
+  /v1/bridge/capabilities:
+    get:
+      operationId: getGastCapabilities
+      summary: Discover Gast capabilities authorized for this connection
+      responses:
+        "200":
+          description: Available capabilities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service, capabilities]
+                properties:
+                  service: { type: string, const: Gast }
+                  capabilities:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, description, required_scope]
+                      properties:
+                        id: { type: string }
+                        description: { type: string }
+                        required_scope: { type: string }
+        "401": { description: Missing, expired, revoked, or invalid access token }
+  /v1/bridge/chat:
+    post:
+      operationId: askGast
+      summary: Send a message to Gast and receive its response
+      security:
+        - OAuth2: [gast:chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 20000 }
+                conversation_id: { type: string, maxLength: 128 }
+                context:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      role: { type: string, enum: [user, assistant] }
+                      content: { type: string, maxLength: 12000 }
+      responses:
+        "200":
+          description: Gast response
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversation_id, message]
+                properties:
+                  conversation_id: { type: string }
+                  message: { type: string }
+                  model: { type: string }
+                  request_id: { type: string }
+        "400": { description: Invalid request }
+        "401": { description: Missing, expired, revoked, or invalid access token }
+        "403": { description: Missing gast:chat scope }
+        "503": { description: Gast inference service unavailable }
+  /v1/bridge/connections/current:
+    get:
+      operationId: getCurrentGastConnection
+      summary: Return the current Gast account and granted scopes
+      security:
+        - OAuth2: [gast:account:read]
+      responses:
+        "200":
+          description: Connection details without credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id: { type: string }
+                  display_name: { type: [string, "null"] }
+                  scopes: { type: array, items: { type: string } }
+                  expires_at: { type: string, format: date-time }
+        "401": { description: Invalid or expired token }
+        "403": { description: Missing gast:account:read scope }
+components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://gast-feature-backend.onrender.com/oauth/authorize
+          tokenUrl: https://gast-feature-backend.onrender.com/oauth/token
+          scopes:
+            gast:chat: Send messages to Gast and receive responses
+            gast:account:read: Read basic Gast account connection status
+    GastSupabaseSession:
+      type: http
+      scheme: bearer
+      bearerFormat: Supabase access token
