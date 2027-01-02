@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="420" viewBox="0 0 1600 420" role="img" aria-labelledby="title desc">
+<title id="title">Gast — Personal AI</title>
+<desc id="desc">A glowing red neural orb beside the Gast wordmark on a dark futuristic background.</desc>
+<defs>
+  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#08090d"/><stop offset=".55" stop-color="#160609"/><stop offset="1" stop-color="#030407"/></linearGradient>
+  <radialGradient id="core"><stop stop-color="#fff5f5"/><stop offset=".12" stop-color="#ffb5b5"/><stop offset=".34" stop-color="#ff2020"/><stop offset=".72" stop-color="#75000b"/><stop offset="1" stop-color="#140006"/></radialGradient>
+  <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".48" stop-color="#d8dce5"/><stop offset="1" stop-color="#777e8d"/></linearGradient>
+  <filter id="glow"><feGaussianBlur stdDeviation="13" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1600" height="420" fill="url(#bg)"/>
+<g fill="none" stroke="#a20d20" opacity=".55"><path d="M0 70H260l45 35h180M0 340h230l40-35h190M1120 50h250l45-35h185M1080 365h310l45 35h165" stroke-width="2"/><path d="M0 90h220m-220 240h190M1250 90h350M1230 330h370" opacity=".4"/></g>
+<g filter="url(#glow)">
+  <circle cx="330" cy="210" r="118" fill="url(#core)" stroke="#ff6a73" stroke-width="3"/>
+  <circle cx="330" cy="210" r="142" fill="none" stroke="#ff2638" stroke-width="2" opacity=".7"/>
+  <ellipse cx="330" cy="210" rx="190" ry="55" transform="rotate(-22 330 210)" fill="none" stroke="#ff3546" stroke-width="5"/>
+  <ellipse cx="330" cy="210" rx="175" ry="48" transform="rotate(32 330 210)" fill="none" stroke="#ff8b91" stroke-width="2" opacity=".8"/>
+  <circle cx="330" cy="210" r="12" fill="#fff"/>
+</g>
+<path d="M570 220H1480" stroke="#e51b32" stroke-width="2" opacity=".75"/>
+<text x="620" y="205" fill="url(#metal)" font-family="Arial, Helvetica, sans-serif" font-size="150" font-weight="800" letter-spacing="15">GAST</text>
+<text x="628" y="280" fill="#e8e8ed" font-family="Arial, Helvetica, sans-serif" font-size="28" letter-spacing="7">PERSONAL AI  •  YOUR DEVICES  •  YOUR CONTROL</text>
+<circle cx="1450" cy="220" r="3" fill="#ff3446" filter="url(#glow)"/>
+</svg>
