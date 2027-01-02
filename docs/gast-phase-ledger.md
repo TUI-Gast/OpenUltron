@@ -1,10 +1,10 @@
 # Gast Project Phase Ledger
 
-Last verified: 2027-01-01 (Europe/Copenhagen)
+Last verified: 2027-01-02 (Europe/Copenhagen)
 
 ## Repository and safety boundary
 
-- Repository: `TUI-Gast/OpenUltron`
+- Repository: `TUI-Gast/Gast` (formerly `TUI-Gast/OpenUltron`; the old URL redirects)
 - Default branch: `main` (read-only for this workflow)
 - Active authorized feature branch: `feat/gast-universal-device-control`
 - Core-infrastructure changes were committed only to the feature branch.
