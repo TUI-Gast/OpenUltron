@@ -159,8 +159,8 @@ This is optional. When your phone is linked, it uses your PC's AI, tools and voi
 
 1. Set up Ultron on the PC first: [PC setup guide](voice-assistant.md).
 2. Install [Tailscale](https://tailscale.com/download) on the PC and the phone, and sign in with the same account on both. Only your own devices can then reach your PC.
-3. In Ultron on the PC, open **Settings > Phone** and press **Pair my phone**. A QR code appears, and Ultron connects Tailscale to its own port by itself. If it shows a link to Tailscale's page, open it, allow it and press **Pair my phone** again.
-4. On the phone, open **Settings > Your PC > Linked to my PC**, tap **Scan the QR code** and say yes.
+3. In Gast on the PC, open **Settings > Phone** and press **Pair my phone**. Copy the PC address and pairing key shown in the pairing panel. Gast connects Tailscale to its own port by itself. If it shows a link to Tailscale's page, open it, allow it and press **Pair my phone** again.
+4. On the phone, open **Settings > Your PC > Linked to my PC**, enter the PC address and pairing key, then confirm the pairing request.
 
 If Ultron on the PC shows a command that starts with `tailscale serve`, run it once in a terminal, exactly as shown.
 
